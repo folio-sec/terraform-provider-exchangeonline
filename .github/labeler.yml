@@ -1,0 +1,9 @@
+service/users_and_groups:
+  - changed-files:
+      - any-glob-to-any-file: internal/services/users_and_groups/**/*
+sdk:
+  - changed-files:
+      - any-glob-to-any-file: sdk/**/*
+ci:
+  - changed-files:
+      - any-glob-to-any-file: .github/**/*
