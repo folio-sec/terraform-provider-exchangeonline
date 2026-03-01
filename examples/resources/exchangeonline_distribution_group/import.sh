@@ -1,0 +1,1 @@
+terraform import exchangeonline_distribution_group.example example-distribution-group

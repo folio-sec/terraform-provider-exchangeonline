@@ -1,0 +1,23 @@
+{
+  "@odata.context": "https://outlook.office365.com/adminapi/beta/a1b2c3d4-5e6f-7890-abcd-ef1234567890/$metadata#Collection(Exchange.GenericHashTable)",
+  "value": [
+    {
+      "Name": "user1",
+      "Alias": "user1",
+      "DisplayName": "User One",
+      "PrimarySmtpAddress": "user1@contoso.onmicrosoft.com",
+      "RecipientType": "UserMailbox",
+      "Identity": "contoso.onmicrosoft.com/Users/User One",
+      "Guid": "a1b2c3d4-0001-0001-0001-000000000001"
+    },
+    {
+      "Name": "user2",
+      "Alias": "user2",
+      "DisplayName": "User Two",
+      "PrimarySmtpAddress": "user2@contoso.onmicrosoft.com",
+      "RecipientType": "UserMailbox",
+      "Identity": "contoso.onmicrosoft.com/Users/User Two",
+      "Guid": "a1b2c3d4-0001-0001-0001-000000000002"
+    }
+  ]
+}

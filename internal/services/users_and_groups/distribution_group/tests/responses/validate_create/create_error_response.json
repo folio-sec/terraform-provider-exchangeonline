@@ -1,0 +1,16 @@
+{
+  "error": {
+    "code": "BadRequest",
+    "message": "Invalid Operation",
+    "innererror": {
+      "message": "Invalid Operation",
+      "type": "Microsoft.Exchange.Admin.OData.Core.ODataServiceException",
+      "stacktrace": "",
+      "internalexception": {
+        "message": "Cannot process argument transformation on parameter 'Name'. Cannot convert value \"\" to type \"System.String\". Error: \"Name: The property Name can't be empty.\"",
+        "type": "Microsoft.Exchange.AdminApi.CommandInvocation.ParameterTransformationException",
+        "stacktrace": ""
+      }
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+    "go.testEnvFile": "${workspaceFolder}/.env",
+    "cSpell.words": [
+        "exchangeonline",
+        "httpmock"
+    ]
+}
