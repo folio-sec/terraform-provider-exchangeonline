@@ -9,7 +9,7 @@ description: |-
 
 {{ .Description | trimspace }}
 
-~> This provider uses the REST endpoint behind the Exchange Online PowerShell module (`adminapi/beta`). Microsoft does not document it for direct use, so it can change without notice.
+~> This provider uses the undocumented REST API behind the Exchange Online PowerShell module. It can change without notice.
 
 {{ if .HasExamples -}}
 ## Example Usage
@@ -22,77 +22,35 @@ description: |-
 
 ## Authentication
 
-The provider authenticates to Microsoft Entra ID with one of these methods:
+Service principals need the application permission `Exchange.ManageAsApp` (Office 365 Exchange Online) and the Entra role
+Exchange Administrator. See [the Microsoft documentation](https://learn.microsoft.com/en-us/powershell/exchange/app-only-auth-powershell-v2) for the setup.
 
-| Method | Suitable for |
-|---|---|
-| [Service principal with a client secret](#service-principal-with-a-client-secret) | Automation, if neither a certificate nor OpenID Connect is possible |
-| [Service principal with a client certificate](#service-principal-with-a-client-certificate) | Automation |
-| [Service principal with OpenID Connect](#service-principal-with-openid-connect) | CI services that issue ID tokens, such as GitHub Actions. No secret has to be stored |
-| [Azure CLI](#azure-cli) | Running Terraform locally as a user |
+Managed identities and national clouds are not supported.
 
-Every setting can be given in the provider block or with an environment variable. We recommend environment variables for
-secrets. `tenant_id` has to be the ID of the tenant; a domain name is not supported.
-
-Managed identities are not supported. Only the public cloud is supported.
-
-### Creating a service principal
-
-The first three methods need a service principal with access to Exchange Online:
-
-1. Register an application in Microsoft Entra ID.
-2. Add the application permission `Exchange.ManageAsApp` of the API "Office 365 Exchange Online", and grant admin consent.
-3. Assign the Entra role "Exchange Administrator" to the service principal of the application.
-4. Add a credential: a client secret, a certificate or a federated credential.
-
-Microsoft describes these steps in
-[App-only authentication for unattended scripts](https://learn.microsoft.com/en-us/powershell/exchange/app-only-auth-powershell-v2).
-
-### Service principal with a client secret
+### Client Secret
 
 ```terraform
 provider "exchangeonline" {
   tenant_id     = "00000000-0000-0000-0000-000000000000"
   client_id     = "00000000-0000-0000-0000-000000000000"
-  client_secret = var.client_secret
+  client_secret = var.client_secret # or ENTRA_CLIENT_SECRET
 }
 ```
 
-With environment variables, the provider block can stay empty:
-
-```shell
-export ENTRA_TENANT_ID="00000000-0000-0000-0000-000000000000"
-export ENTRA_CLIENT_ID="00000000-0000-0000-0000-000000000000"
-export ENTRA_CLIENT_SECRET="..."
-```
-
-### Service principal with a client certificate
-
-The certificate and its private key have to be in a PKCS#12 bundle (`.pfx`). Upload only the public certificate to the
-application in Entra.
+### Client Certificate
 
 ```terraform
 provider "exchangeonline" {
   tenant_id                   = "00000000-0000-0000-0000-000000000000"
   client_id                   = "00000000-0000-0000-0000-000000000000"
   client_certificate_path     = "/path/to/certificate.pfx"
-  client_certificate_password = var.client_certificate_password
+  client_certificate_password = var.client_certificate_password # or ENTRA_CLIENT_CERTIFICATE_PASSWORD
 }
 ```
 
-```shell
-export ENTRA_TENANT_ID="00000000-0000-0000-0000-000000000000"
-export ENTRA_CLIENT_ID="00000000-0000-0000-0000-000000000000"
-export ENTRA_CLIENT_CERTIFICATE_PATH="/path/to/certificate.pfx"
-export ENTRA_CLIENT_CERTIFICATE_PASSWORD="..."
-```
+Use `client_certificate` to pass the base64-encoded PKCS#12 bundle instead of a path.
 
-If no file is available, pass the base64-encoded bundle with `client_certificate` or `ENTRA_CLIENT_CERTIFICATE` instead of the path.
-
-### Service principal with OpenID Connect
-
-First add a [federated credential](https://learn.microsoft.com/en-us/entra/workload-id/workload-identity-federation-create-trust)
-to the application, which trusts the ID tokens of the CI service.
+### OpenID Connect
 
 ```terraform
 provider "exchangeonline" {
@@ -102,34 +60,10 @@ provider "exchangeonline" {
 }
 ```
 
-In GitHub Actions, the provider requests the ID token itself. The job only needs the permission `id-token: write`:
-
-```yaml
-jobs:
-  terraform:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
-    env:
-      ENTRA_TENANT_ID: 00000000-0000-0000-0000-000000000000
-      ENTRA_CLIENT_ID: 00000000-0000-0000-0000-000000000000
-      ENTRA_USE_OIDC: "true"
-    steps:
-      # ...
-      - run: terraform plan
-```
-
-For other CI services, also pass the ID token with `oidc_token` or `ENTRA_OIDC_TOKEN`. OpenID Connect has to be turned on with
-`use_oidc` or `ENTRA_USE_OIDC` if the token comes from the environment variable.
+The application needs a [federated credential](https://learn.microsoft.com/en-us/entra/workload-id/workload-identity-federation-create-trust).
+GitHub Actions jobs need the permission `id-token: write`. Elsewhere, set `oidc_token`.
 
 ### Azure CLI
-
-Sign in with `az login`. The user needs the Entra role "Exchange Administrator".
-
-```shell
-az login --tenant 00000000-0000-0000-0000-000000000000
-```
 
 ```terraform
 provider "exchangeonline" {
@@ -137,14 +71,11 @@ provider "exchangeonline" {
 }
 ```
 
-The Azure CLI is only used if no other credential is available. Set `use_cli = false` or `ENTRA_USE_CLI=false` to turn this off,
-for example in CI.
+Used after `az login` if no other credential is set. The user needs the Exchange Administrator role.
 
-### Order of precedence
+### Precedence
 
-If more than one credential is available, the first one in this order is used: client certificate, client secret, OpenID Connect, Azure CLI.
-
-If the provider block contains a certificate or a secret, or turns on OpenID Connect, the environment variables of the client
-certificate and the client secret are ignored. They are also ignored if `ENTRA_USE_OIDC` is `true` and the provider block contains no credential.
+Client certificate, client secret, OpenID Connect, Azure CLI. A credential in the provider block, or `ENTRA_USE_OIDC=true`,
+takes precedence over certificates and secrets in environment variables.
 
 {{ .SchemaMarkdown | trimspace }}

@@ -3,30 +3,33 @@
 page_title: "exchangeonline_unified_group_settings Resource - exchangeonline"
 subcategory: "Users and Groups"
 description: |-
-  Manages the Exchange Online settings of an existing Microsoft 365 group, for example one that is managed by azuread_group.
+  Manages the Exchange Online settings of an existing Microsoft 365 group.
 ---
 
 # exchangeonline_unified_group_settings (Resource)
 
-Manages the Exchange Online settings of an existing Microsoft 365 group, for example one that is managed by `azuread_group`.
+Manages the Exchange Online settings of an existing Microsoft 365 group.
 
-Settings that are not configured are left alone. Removing a setting from the configuration, or destroying this resource, keeps its current value in Exchange Online.
+Settings that are not configured are left unchanged. Destroying this resource does not change the group.
+
+~> Use only one `exchangeonline_unified_group_settings` per group.
 
 ## Use with `azuread_group`
 
-- Add `mail_nickname` to `ignore_changes` of the `azuread_group` and change `alias` here. `mail_nickname` forces a new group, so a later synchronization of the alias could otherwise plan to replace the group.
-- The following settings exist in both resources. Choose one resource for each setting. In the other one, leave the setting out or add it to `ignore_changes`; otherwise both resources overwrite each other. `azuread_group` can only change them when it authenticates as a user, this resource also supports service principals.
+Add `mail_nickname` to `ignore_changes` and set `alias` here. Changing `mail_nickname` replaces the group.
 
-| `azuread_group` | This resource |
+These settings exist in both resources. Manage each one in only one of them, and add it to `ignore_changes` in `azuread_group` if it is managed here. With a service principal, only this resource can change them.
+
+| `azuread_group` | `exchangeonline_unified_group_settings` |
 |---|---|
 | `auto_subscribe_new_members` | `auto_subscribe_new_members` |
-| `external_senders_allowed` | `require_sender_authentication_enabled` (opposite value) |
+| `external_senders_allowed` | `require_sender_authentication_enabled` (inverted) |
 | `hide_from_address_lists` | `hidden_from_address_lists_enabled` |
 | `hide_from_outlook_clients` | `hidden_from_exchange_clients_enabled` |
 
-- A change of these settings in Exchange Online takes a few minutes to appear in Microsoft Graph. If `azuread_group` is updated during that time, it can write the old value even with `ignore_changes`: this fails with a 403 error for a service principal and reverts the setting for a user. Apply again a few minutes later.
-- Use only one `exchangeonline_unified_group_settings` per group.
-- Entra resets the alias of a new group shortly after its creation. If `alias` is set within the first minute, this resource watches the alias for up to one minute and sets it again if necessary.
+~> Changes take a few minutes to reach Microsoft Graph. Updating `azuread_group` before that can fail with a 403 error or revert these settings, even with `ignore_changes`. Apply again after a few minutes.
+
+Entra resets the alias of a new group once. If `alias` is set right after the group was created, the creation of this resource takes up to a minute longer.
 
 ## Example Usage
 

@@ -1,22 +1,16 @@
 # Terraform Provider Exchange Online
 
-Manages Exchange Online settings that other providers, such as `hashicorp/azuread`, cannot change.
+Manages Exchange Online resources.
 
 > [!WARNING]
-> This provider uses the REST endpoint behind the Exchange Online PowerShell module (`adminapi/beta`).
-> Microsoft does not document it for direct use, so it can change without notice.
+> This provider uses the undocumented REST API behind the Exchange Online PowerShell module. It can change without notice.
 
 | Name | Description |
 |---|---|
 | `exchangeonline_unified_group_settings` (resource) | Exchange Online settings of an existing Microsoft 365 group |
 | `exchangeonline_unified_group` (data source) | Reads a Microsoft 365 group |
 
-See [docs](docs/index.md) for the usage.
-
-## Permissions
-
-The service principal needs the application permission `Exchange.ManageAsApp` of Office 365 Exchange Online
-and the Entra role Exchange Administrator. Only the public cloud is supported, and managed identities are not supported.
+See [docs](docs/index.md) for authentication and usage.
 
 ## Development
 

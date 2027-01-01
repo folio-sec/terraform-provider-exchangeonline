@@ -56,10 +56,10 @@ func (p *exchangeOnlineProvider) Metadata(_ context.Context, _ provider.Metadata
 
 func (p *exchangeOnlineProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "The Exchange Online provider manages settings of Exchange Online, for example of Microsoft 365 groups.",
+		MarkdownDescription: "Manages Exchange Online resources.",
 		Attributes: map[string]schema.Attribute{
 			"tenant_id": schema.StringAttribute{
-				MarkdownDescription: "The ID of the Entra tenant. Can also be set with `ENTRA_TENANT_ID`.",
+				MarkdownDescription: "The ID of the Entra tenant. Domain names are not supported. Can also be set with `ENTRA_TENANT_ID`.",
 				Optional:            true,
 			},
 			"client_id": schema.StringAttribute{
