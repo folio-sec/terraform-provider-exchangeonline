@@ -54,16 +54,17 @@ func TestPoll(t *testing.T) {
 		require.ErrorIs(t, err, temporary)
 	})
 	t.Run("does not report an outdated error", func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		calls := 0
 		err := poll(ctx, time.Millisecond, func() (bool, error) {
 			if calls++; calls == 1 {
 				return false, errRetry{temporary}
 			}
+			cancel()
 			return false, nil
 		})
-		require.ErrorIs(t, err, context.DeadlineExceeded)
+		require.ErrorIs(t, err, context.Canceled)
 		require.NotErrorIs(t, err, temporary)
 	})
 }

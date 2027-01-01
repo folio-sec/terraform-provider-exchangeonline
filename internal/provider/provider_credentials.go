@@ -87,7 +87,7 @@ func (m providerModel) credentials(getenv func(string) string, diags *diag.Diagn
 		EnableAuthenticatingUsingAzureCLI:          boolean(m.UseCLI, "use_cli", "ENTRA_USE_CLI", true),
 	}
 
-	if certificate := credential(m.ClientCertificate, "client_certificate", "ENTRA_CLIENT_CERTIFICATE"); certificate != "" {
+	if certificate := credential(m.ClientCertificate, "client_certificate", "ENTRA_CLIENT_CERTIFICATE"); certificate != "" && credentials.EnableAuthenticatingUsingClientCertificate {
 		data, err := base64.StdEncoding.DecodeString(certificate)
 		if err != nil {
 			diags.AddAttributeError(path.Root("client_certificate"), "Invalid provider configuration", "client_certificate must be base64-encoded: "+err.Error())

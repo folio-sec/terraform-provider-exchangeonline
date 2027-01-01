@@ -85,6 +85,11 @@ func TestProviderCredentials_oidcInEnvironment(t *testing.T) {
 	require.False(t, c.EnableAuthenticatingUsingClientCertificate)
 	require.Equal(t, "u", c.OIDCTokenRequestURL)
 
+	// A certificate that is not used must not cause an error.
+	env["ENTRA_CLIENT_CERTIFICATE"] = "?"
+	providerModel{}.credentials(func(key string) string { return env[key] }, &diags)
+	require.False(t, diags.HasError(), diags)
+
 	c = providerModel{ClientSecret: types.StringValue("s")}.credentials(func(key string) string { return env[key] }, &diags)
 	require.True(t, c.EnableAuthenticatingUsingClientSecret)
 	require.False(t, c.EnableAuthenticationUsingOIDC)

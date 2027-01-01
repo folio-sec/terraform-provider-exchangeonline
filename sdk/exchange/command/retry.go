@@ -75,7 +75,7 @@ func shouldRetry(err error, idempotent bool) bool {
 
 func retryDelay(base time.Duration, attempt int, retryAfter string) time.Duration {
 	if seconds, err := strconv.ParseFloat(retryAfter, 64); err == nil && seconds > 0 {
-		return min(time.Duration(seconds*float64(time.Second)), maxRetryAfter)
+		return time.Duration(min(seconds, maxRetryAfter.Seconds()) * float64(time.Second))
 	}
 	return base << attempt
 }

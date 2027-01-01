@@ -246,6 +246,26 @@ func TestUpdater_settleAlias(t *testing.T) {
 		require.Equal(t, 3, s.setCalls)
 		require.Len(t, warnings, 2, "warnings of both updates are kept")
 	})
+	t.Run("keeps other changes when the alias is set again", func(t *testing.T) {
+		s, u := newStub()
+		s.group.WhenCreatedUTC = created(0)
+		s.onGet = func(call int, g *users_and_groups.UnifiedGroupResponse) {
+			if call == 4 {
+				g.Alias, g.HiddenFromAddressListsEnabled = "old", true
+			}
+		}
+		parameters, hidden, clients, address := aliasParameters(), false, true, ""
+		parameters.HiddenFromAddressListsEnabled, parameters.HiddenFromExchangeClientsEnabled = &hidden, &clients
+		parameters.PrimarySmtpAddress = &address
+		group, _, err := u.update(context.Background(), parameters, true)
+		require.NoError(t, err)
+		require.Equal(t, 2, s.setCalls)
+		require.Equal(t, "new", group.Alias)
+		require.True(t, group.HiddenFromAddressListsEnabled)
+		require.Equal(t, users_and_groups.UnifiedGroupRequestUpdateParameters{
+			Identity: "id", Alias: parameters.Alias, PrimarySmtpAddress: &address,
+		}, s.sent)
+	})
 	t.Run("tolerates a missing group", func(t *testing.T) {
 		s, u := newStub()
 		s.group.WhenCreatedUTC = created(0)

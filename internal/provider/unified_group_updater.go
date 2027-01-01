@@ -174,7 +174,14 @@ func (u *unifiedGroupUpdater) settleAlias(ctx context.Context, group *users_and_
 		case group.Alias != *parameters.Alias:
 			tflog.Info(ctx, "the alias was reset after the group was created, setting it again")
 			var more []warning
-			group, more, err = u.apply(ctx, parameters, true)
+			// Only the alias was reset. Sending the other settings again could overwrite
+			// a change that was made in the meantime. The address is an exception,
+			// because an email address policy can derive it from the alias.
+			group, more, err = u.apply(ctx, users_and_groups.UnifiedGroupRequestUpdateParameters{
+				Identity:           parameters.Identity,
+				Alias:              parameters.Alias,
+				PrimarySmtpAddress: parameters.PrimarySmtpAddress,
+			}, true)
 			warnings = append(warnings, more...)
 			if err != nil {
 				return nil, warnings, err
