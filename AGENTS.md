@@ -1,0 +1,95 @@
+# AGENTS.md
+
+Terraform provider for Exchange Online, built with terraform-plugin-framework.
+
+## Commands
+
+```sh
+make build
+make test
+make lint
+make generate # updates docs/, CI fails if it is outdated
+```
+
+## Structure
+
+- `sdk/exchange/command`: runs cmdlets over HTTP. Errors, retries and headers belong here.
+- `sdk/exchange/services/<category>`: one manager per kind of object. The categories are those of the [Exchange PowerShell documentation](https://learn.microsoft.com/en-us/powershell/module/exchangepowershell/).
+- `internal/provider`: resources and data sources. `unified_group_*` is the reference for new ones:
+
+| File | Content |
+|---|---|
+| `*_resource.go`, `*_data_source.go` | Framework glue only |
+| `*_schema.go` | Attributes shared by the resource and the data source |
+| `*_model.go`, `*_convert.go` | Pure functions: plan to parameters, response to state, comparison |
+| `*_updater.go` | Calls to the service, waiting and confirmation. Depends on a small interface, not on the SDK client |
+| `poll.go` | Polling |
+
+## Adding a resource
+
+1. Check what other providers such as azuread already manage. Cover what they cannot do, and split the resource if the object belongs to them.
+2. Find out how the cmdlet behaves, see below. The documentation is often incomplete.
+3. Add the manager to the SDK, then schema, model, updater, resource and data source. Register them in `provider.go`. DLP cmdlets use `NewComplianceClient`. It is not part of `providerData` yet, needs the initial domain of the tenant and does not support the Azure CLI.
+4. Add `examples/`, including `import.sh`, `import-by-string-id.tf` and `import-by-identity.tf`.
+5. Add the name to the subcategories in `templates/resources.md.tmpl` and `templates/data-sources.md.tmpl`, and run `make generate`.
+
+### Questions to answer against a real tenant
+
+`-Verbose` in the ExchangeOnlineManagement module shows the requests of a cmdlet.
+
+- Does it work with app-only access?
+- How long does a new object answer with 404 or 500? Does something reset values afterwards?
+- Which other properties change when one is changed?
+- In which form does a value come back (sizes, HTML, case, trimmed text)?
+- What do null, an empty string and an omitted parameter do?
+- Does a change outside of Exchange (Entra, Graph) overwrite it, and when does it appear there?
+
+Name test objects with a recognizable prefix and delete them afterwards, including soft-deleted groups. Never commit tenant IDs, domains or credentials.
+
+## Design decisions
+
+**State and plan**
+
+- Settings are Optional and Computed without defaults. What is not configured is not sent and not changed.
+- After apply, keep planned values and fill only unknown ones from the response. Terraform rejects anything else; drift shows up in the next refresh.
+- Plan unknown for values that Exchange may change as a side effect. If sending the current value prevents the side effect, send it instead.
+- Keep the configured notation if the remote value means the same (`1 GB` and `1024MB`).
+- Reject values that Exchange would rewrite. They could never be confirmed.
+- Destroying a settings resource changes nothing.
+
+**Service behavior**
+
+- After a change, read until the new values are visible. Name the missing ones in the timeout error.
+- A 404 is temporary for a new object. For an existing one, remove it from the state only after several.
+- Check that the returned object is the requested one. Exchange resolves an identity by ID, alias, name and address.
+- Create groups through Graph, not with `New-UnifiedGroup`: those groups did not appear in Graph within 3 minutes.
+- If azuread has the same setting, support it anyway and document `ignore_changes`.
+- New groups: see `settleAlias` for the alias reset.
+
+**SDK**
+
+- Optional parameters are pointers with `omitempty`. A null is not "unchanged": `MaxSendSize: null` sets 0 bytes.
+- Retry `Get-` and `Set-` on transient errors, everything else only on 429. A repeated `New-` could create a second object.
+- Fail if a result has more than one page.
+- The tenant ID has to be a UUID, see `anchorMailbox`.
+
+## Tests
+
+- CI must not depend on a tenant. There are no acceptance tests. The SDK integration tests are skipped without `ENTRA_*` and are run manually.
+- Test pure functions and the updater directly, and the lifecycle through Terraform with a fake service (`unified_group_fake_test.go`).
+- The fake uses literal responses of the real service, never the code under test.
+- Cover: drift, changes during apply, unknown values, 404 after creation, timeouts, warnings, import, a deleted object, and that only changed settings are sent.
+- Write expected attribute and parameter names down in the test. Otherwise swapped fields are not detected.
+- Break the code on purpose to see that a test fails.
+- Pass waiting times in as values. Use short timeouts, so that a regression fails instead of hanging.
+
+## Writing
+
+- Documentation: short, only what users need. No introductions, no repetition of the schema.
+- Comments: explain why, not what. For undocumented behavior, write down what was observed and when, and why an obvious alternative was not chosen. Do not present a guess as a fact.
+- Everything in the repository is in English.
+
+## Commits
+
+- Commits need a DCO sign-off (`git commit -s`) that matches the author.
+- Use conventional commit prefixes (`feat:`, `fix:`, `docs:`).
