@@ -56,13 +56,7 @@ func (p *exchangeOnlineProvider) Metadata(_ context.Context, _ provider.Metadata
 
 func (p *exchangeOnlineProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages Exchange Online.\n\n" +
-			"~> This provider uses the REST endpoint behind the Exchange Online PowerShell module (`adminapi/beta`). " +
-			"Microsoft does not document it for direct use, so it can change without notice.\n\n" +
-			"## Authentication\n\n" +
-			"The first available credential is used, in this order: client certificate, client secret, OpenID Connect, Azure CLI. " +
-			"If a certificate, a secret or OpenID Connect is set in the provider block, the environment variables of the client certificate and the client secret are ignored. " +
-			"They are also ignored if `ENTRA_USE_OIDC` is `true`.",
+		MarkdownDescription: "The Exchange Online provider manages settings of Exchange Online, for example of Microsoft 365 groups.",
 		Attributes: map[string]schema.Attribute{
 			"tenant_id": schema.StringAttribute{
 				MarkdownDescription: "The ID of the Entra tenant. Can also be set with `ENTRA_TENANT_ID`.",
