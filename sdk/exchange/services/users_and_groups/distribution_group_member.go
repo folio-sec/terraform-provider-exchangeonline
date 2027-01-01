@@ -16,24 +16,24 @@ type DistributionGroupMemberRequestReadParameters struct {
 // DistributionGroupMemberRequestUpdateParameters represents parameters for Update-DistributionGroupMember
 // See: https://learn.microsoft.com/en-us/powershell/module/exchangepowershell/update-distributiongroupmember
 type DistributionGroupMemberRequestUpdateParameters struct {
-	Identity                       string   `json:"Identity"`
-	Members                        []string `json:"Members"`
+	Identity                        string   `json:"Identity"`
+	Members                         []string `json:"Members"`
 	BypassSecurityGroupManagerCheck *bool    `json:"BypassSecurityGroupManagerCheck,omitempty"`
 }
 
 // DistributionGroupMemberRequestAddParameters represents parameters for Add-DistributionGroupMember
 // See: https://learn.microsoft.com/en-us/powershell/module/exchangepowershell/add-distributiongroupmember
 type DistributionGroupMemberRequestAddParameters struct {
-	Identity                       string `json:"Identity"`
-	Member                         string `json:"Member"`
+	Identity                        string `json:"Identity"`
+	Member                          string `json:"Member"`
 	BypassSecurityGroupManagerCheck *bool  `json:"BypassSecurityGroupManagerCheck,omitempty"`
 }
 
 // DistributionGroupMemberRequestRemoveParameters represents parameters for Remove-DistributionGroupMember
 // See: https://learn.microsoft.com/en-us/powershell/module/exchangepowershell/remove-distributiongroupmember
 type DistributionGroupMemberRequestRemoveParameters struct {
-	Identity                       string `json:"Identity"`
-	Member                         string `json:"Member"`
+	Identity                        string `json:"Identity"`
+	Member                          string `json:"Member"`
 	BypassSecurityGroupManagerCheck *bool  `json:"BypassSecurityGroupManagerCheck,omitempty"`
 }
 

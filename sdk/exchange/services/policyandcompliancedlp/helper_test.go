@@ -3,12 +3,10 @@ package policyandcompliancedlp_test
 import (
 	"os"
 	"testing"
-	"time"
 
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange"
 	"github.com/hashicorp/go-azure-sdk/sdk/auth"
 	"github.com/hashicorp/go-azure-sdk/sdk/environments"
-	"github.com/hashicorp/go-retryablehttp"
 )
 
 var complianceClient *exchange.Client
@@ -16,10 +14,10 @@ var complianceClient *exchange.Client
 func setup(t *testing.T) {
 	t.Log("Start setup()")
 
-	retryClient := retryablehttp.NewClient()
-	retryClient.RetryMax = 2
-	retryClient.RetryWaitMin = 5 * time.Second
-	retryClient.ErrorHandler = retryablehttp.PassthroughErrorHandler
+	if os.Getenv("ENTRA_TENANT_ID") == "" {
+		t.Skip("ENTRA_TENANT_ID is not set, skipping the integration test")
+	}
+
 	azurePublic := environments.AzurePublic()
 
 	credentials := auth.Credentials{
@@ -40,7 +38,7 @@ func setup(t *testing.T) {
 	}
 
 	var err error
-	complianceClient, err = exchange.NewComplianceClient(os.Getenv("ENTRA_INITIAL_DOMAIN"), credentials, exchange.WithHttpClient(retryClient.StandardClient()))
+	complianceClient, err = exchange.NewComplianceClient(os.Getenv("ENTRA_INITIAL_DOMAIN"), credentials)
 	if err != nil {
 		t.Fatalf("failed to create exchange client: %v", err)
 	}

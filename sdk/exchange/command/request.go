@@ -57,6 +57,7 @@ func (c *Client) NewRequest(
 
 	request.Header.Add("Content-Type", "application/json")
 	request.Header.Add("X-ResponseFormat", "json")
+	request.Header.Set("User-Agent", "terraform-provider-exchangeonline")
 
 	authorizer, err := c.Authorizer(ctx)
 	if err != nil {
@@ -78,7 +79,8 @@ func (c *Client) NewRequest(
 	if err != nil {
 		return nil, fmt.Errorf("c.BaseURL(): %w", err)
 	}
-	request.URL = baseURL
+	requestURL := *baseURL
+	request.URL = &requestURL
 	request.Host = baseURL.Hostname()
 
 	return request, nil
@@ -100,33 +102,50 @@ func (c *Client) do(req *http.Request) (*http.Response, error) {
 	return response, nil
 }
 
+// Request sends a command and decodes its response into resp, which can be nil
+// to ignore the response. Transient errors are retried; commands that are not idempotent are retried only when throttled.
 func (c *Client) Request(ctx context.Context, method string, payload any, resp any, opts ...RequestOption) error {
+	idempotent := isIdempotent(payload)
+
+	for attempt := 0; ; attempt++ {
+		retryAfter, err := c.requestOnce(ctx, method, payload, resp, opts...)
+		if err == nil {
+			return nil
+		}
+		if attempt >= maxRetries || !shouldRetry(err, idempotent) {
+			return err
+		}
+		if sleepErr := sleep(ctx, retryDelay(c.retryBaseDelay, attempt, retryAfter)); sleepErr != nil {
+			return fmt.Errorf("%w (last error: %w)", sleepErr, err)
+		}
+	}
+}
+
+func (c *Client) requestOnce(ctx context.Context, method string, payload any, resp any, opts ...RequestOption) (string, error) {
 	request, err := c.NewRequest(ctx, method, payload, opts...)
 	if err != nil {
-		return fmt.Errorf("c.NewRequest(): %w", err)
+		return "", fmt.Errorf("c.NewRequest(): %w", err)
 	}
 
 	response, err := c.do(request)
 	if err != nil {
-		return fmt.Errorf("c.do(): %w", err)
+		return "", fmt.Errorf("c.do(): %w", err)
 	}
-	defer response.Body.Close()
-
-	if response.StatusCode >= http.StatusBadRequest {
-		responseBody, _ := io.ReadAll(response.Body)
-		return fmt.Errorf("unexpected status code: %d, body: %s", response.StatusCode, string(responseBody))
-	}
+	defer func() { _ = response.Body.Close() }()
 
 	responseBody, err := io.ReadAll(response.Body)
+	if response.StatusCode >= http.StatusBadRequest {
+		return response.Header.Get("Retry-After"), newAPIError(response, responseBody)
+	}
 	if err != nil {
-		return fmt.Errorf("io.ReadAll(): %w", err)
+		return "", fmt.Errorf("io.ReadAll(): %w", err)
 	}
 
-	if len(responseBody) > 0 && string(responseBody) != "{}" {
-		if err := json.Unmarshal(responseBody, &resp); err != nil {
-			return fmt.Errorf("json.Unmarshal(): %w, body: %s", err, string(responseBody))
+	if resp != nil && len(responseBody) > 0 && string(responseBody) != "{}" {
+		if err := json.Unmarshal(responseBody, resp); err != nil {
+			return "", fmt.Errorf("json.Unmarshal(): %w, body: %s", err, string(responseBody))
 		}
 	}
 
-	return nil
+	return "", nil
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"time"
 
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/command"
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/endpoint"
@@ -15,10 +16,11 @@ import (
 )
 
 type ExchangeOnlineClient struct {
-	httpClient               *http.Client
-	CommandClient            *command.Client
-	DistributionGroup        *users_and_groups.DistributionGroupManager
-	DistributionGroupMember  *users_and_groups.DistributionGroupMemberManager
+	httpClient              *http.Client
+	CommandClient           *command.Client
+	DistributionGroup       *users_and_groups.DistributionGroupManager
+	DistributionGroupMember *users_and_groups.DistributionGroupMemberManager
+	UnifiedGroup            *users_and_groups.UnifiedGroupManager
 }
 
 // ExchangeOnlineClientOption allows setting custom parameters during construction
@@ -31,7 +33,8 @@ func WithExchangeOnlineHttpClient(httpClient *http.Client) ExchangeOnlineClientO
 	}
 }
 
-func NewExchangeOnlineClient(initialDomain string, credentials auth.Credentials, options ...ExchangeOnlineClientOption) (*ExchangeOnlineClient, error) {
+// NewExchangeOnlineClient creates a client for the tenant of the credentials.
+func NewExchangeOnlineClient(credentials auth.Credentials, options ...ExchangeOnlineClientOption) (*ExchangeOnlineClient, error) {
 	if credentials.EnableAuthenticatingUsingManagedIdentity {
 		return nil, fmt.Errorf("authentication using Managed Identity is not supported for exchange online client")
 	}
@@ -50,7 +53,10 @@ func NewExchangeOnlineClient(initialDomain string, credentials auth.Credentials,
 	).WithResourceIdentifier("https://outlook.office365.com")
 
 	mailboxGuid := "bb558c35-97f1-4cb9-8ff7-d53741dc928c"
-	anchor := fmt.Sprintf("UPN:SystemMailbox{%s}@%s", mailboxGuid, initialDomain)
+	// The anchor has to reach the same server every time, because other servers do not see a change
+	// immediately. This was measured for APP with a tenant ID and for UPN with a domain. APP with a
+	// domain reaches varying servers, and UPN with a tenant ID reaches the wrong region.
+	anchor := fmt.Sprintf("APP:SystemMailbox{%s}@%s", mailboxGuid, credentials.TenantID)
 
 	endpointManager, err := endpoint.NewExchangeEndpointManager(api)
 	if err != nil {
@@ -71,6 +77,7 @@ func NewExchangeOnlineClient(initialDomain string, credentials auth.Credentials,
 	client.CommandClient = commandClient
 	client.DistributionGroup = users_and_groups.NewDistributionGroupManager(commandClient)
 	client.DistributionGroupMember = users_and_groups.NewDistributionGroupMemberManager(commandClient)
+	client.UnifiedGroup = users_and_groups.NewUnifiedGroupManager(commandClient)
 
 	return client, nil
 }
@@ -116,6 +123,7 @@ func NewExchangeOnlineClientForTest(httpClient *http.Client) (*ExchangeOnlineCli
 		command.WithHttpClient(httpClient),
 		command.WithAuthorizer(&noopAuthorizer{}),
 		command.WithBaseURL(baseURL),
+		command.WithRetryBaseDelay(time.Millisecond),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("command.NewClient(): %w", err)
@@ -126,5 +134,6 @@ func NewExchangeOnlineClientForTest(httpClient *http.Client) (*ExchangeOnlineCli
 		CommandClient:           commandClient,
 		DistributionGroup:       users_and_groups.NewDistributionGroupManager(commandClient),
 		DistributionGroupMember: users_and_groups.NewDistributionGroupMemberManager(commandClient),
+		UnifiedGroup:            users_and_groups.NewUnifiedGroupManager(commandClient),
 	}, nil
 }
