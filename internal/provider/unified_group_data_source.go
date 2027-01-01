@@ -67,7 +67,6 @@ func (d *unifiedGroupDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 	}
 	addSettingsDataSourceAttributes(attributes)
 
-	// The lookup keys replace the computed attributes of the same name.
 	attributes["group_id"] = schema.StringAttribute{
 		MarkdownDescription: "The Entra object ID of the group.",
 		Optional:            true,
@@ -126,7 +125,7 @@ func (d *unifiedGroupDataSource) Read(ctx context.Context, req datasource.ReadRe
 		return
 	}
 
-	// Exchange accepts any kind of identity, so check that the intended property matched.
+	// Exchange also matches other properties, for example an alias with a display name.
 	if !strings.EqualFold(actual(group), identity) {
 		resp.Diagnostics.AddError("Unable to read the Microsoft 365 group",
 			"No group has the requested value. Exchange Online matched "+identity+" with another property of the group "+group.ExternalDirectoryObjectId+".")
@@ -136,7 +135,7 @@ func (d *unifiedGroupDataSource) Read(ctx context.Context, req datasource.ReadRe
 	alias := data.Alias
 	data.refresh(group)
 	if !alias.IsNull() {
-		data.Alias = alias // keep the configured case
+		data.Alias = alias // Terraform rejects a result that differs from the configuration, even in case
 	}
 
 	data.GroupID = types.StringValue(group.ExternalDirectoryObjectId)

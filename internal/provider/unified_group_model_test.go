@@ -144,7 +144,6 @@ func TestPlanSideEffects(t *testing.T) {
 				}
 			}
 
-			// Configured values stay as they are.
 			require.Equal(t, plan, planSideEffects(plan, plan, state))
 		}
 	})

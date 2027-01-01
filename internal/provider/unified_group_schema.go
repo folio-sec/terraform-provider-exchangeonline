@@ -15,7 +15,8 @@ import (
 
 var (
 	uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-	// mailTipMarkup matches what Exchange would rewrite: markup, line breaks and surrounding white space.
+	// mailTipMarkup matches what Exchange removes or rewrites: markup, line breaks
+	// and surrounding white space. The value could never be confirmed.
 	mailTipMarkup = regexp.MustCompile(`<[A-Za-z/!?]|[\r\n\t]|^\s|\s$`)
 )
 
@@ -71,8 +72,9 @@ func unifiedGroupStringSettings() map[string]stringSetting {
 	return settings
 }
 
-// addSettingsResourceAttributes adds the settings as Optional and Computed:
-// a setting that is not configured is not managed and shows its remote value.
+// addSettingsResourceAttributes makes all settings Optional and Computed without
+// defaults. A default would overwrite settings that are managed elsewhere, for
+// example by azuread_group.
 func addSettingsResourceAttributes(attributes map[string]schema.Attribute) {
 	for name, description := range unifiedGroupBoolDescriptions {
 		attributes[name] = schema.BoolAttribute{

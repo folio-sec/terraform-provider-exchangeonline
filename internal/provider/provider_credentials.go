@@ -12,7 +12,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-// credentials combines the configuration with the environment variables.
 func (m providerModel) credentials(getenv func(string) string, diags *diag.Diagnostics) auth.Credentials {
 	str := func(v types.String, name string, envs ...string) string {
 		if v.IsUnknown() {
@@ -51,7 +50,8 @@ func (m providerModel) credentials(getenv func(string) string, diags *diag.Diagn
 		return b
 	}
 
-	// A credential in the configuration takes precedence over environment variables of every other credential.
+	// The Azure SDK prefers certificates and secrets. Without this, a variable that
+	// is left in the environment would win over the configured credential.
 	// An empty string, for example from a variable with an empty default, counts as not configured.
 	configured := func(v types.String) bool { return v.IsUnknown() || v.ValueString() != "" }
 	oidcDisabled := !m.UseOIDC.IsNull() && !m.UseOIDC.IsUnknown() && !m.UseOIDC.ValueBool()

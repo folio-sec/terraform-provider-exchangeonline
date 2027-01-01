@@ -134,7 +134,8 @@ func (s *UnifiedGroupSettings) fillUnknown(g *users_and_groups.UnifiedGroupRespo
 // planSideEffects adjusts the planned values of settings that are not
 // configured, but that Exchange changes together with another setting.
 func planSideEffects(config, plan, state UnifiedGroupSettings) UnifiedGroupSettings {
-	// An email address policy can derive the address from the alias.
+	// An email address policy can derive the address from the alias. Terraform
+	// rejects a result that differs from the plan, so the plan has to be unknown.
 	if config.PrimarySmtpAddress.IsNull() && !plan.Alias.Equal(state.Alias) {
 		plan.PrimarySmtpAddress = types.StringUnknown()
 	}
@@ -202,14 +203,15 @@ func updateParameters(groupID string, plan, state UnifiedGroupSettings) (users_a
 	return p, changed
 }
 
-// changesAddressListVisibility reports whether Exchange would change
-// HiddenFromAddressListsEnabled as a side effect: it copies a changed
-// HiddenFromExchangeClientsEnabled unless both are sent.
+// changesAddressListVisibility reports whether HiddenFromAddressListsEnabled has
+// to be sent along. Exchange copies a changed HiddenFromExchangeClientsEnabled to
+// it unless both are sent. That would overwrite a setting that is not configured
+// here, and that can be managed by azuread_group.
 func changesAddressListVisibility(p users_and_groups.UnifiedGroupRequestUpdateParameters) bool {
 	return p.HiddenFromExchangeClientsEnabled != nil && p.HiddenFromAddressListsEnabled == nil
 }
 
-// pendingParameters returns the names of the parameters in p that the group does not have yet.
+// pendingParameters returns names instead of a bool, so that a timeout can report what is missing.
 func pendingParameters(p users_and_groups.UnifiedGroupRequestUpdateParameters, g *users_and_groups.UnifiedGroupResponse) []string {
 	var pending []string
 	str := func(name string, want *string, got string, same func(a, b string) bool) {

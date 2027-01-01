@@ -29,7 +29,7 @@ These settings exist in both resources. Manage each one in only one of them, and
 
 ~> Changes take a few minutes to reach Microsoft Graph. Updating `azuread_group` before that can fail with a 403 error or revert these settings, even with `ignore_changes`. Apply again after a few minutes.
 
-Entra resets the alias of a new group once. If `alias` is set right after the group was created, the creation of this resource takes up to a minute longer.
+Exchange Online resets the alias of a new group once. If `alias` is set right after the group was created, the creation of this resource takes up to a minute longer.
 
 ## Example Usage
 

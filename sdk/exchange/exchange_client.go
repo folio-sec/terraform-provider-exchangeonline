@@ -16,6 +16,7 @@ import (
 	"golang.org/x/oauth2"
 )
 
+// A domain name would authenticate as well, but breaks the routing, see anchorMailbox.
 var tenantIDPattern = regexp.MustCompile(`^(?i)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
 
 type ExchangeOnlineClient struct {

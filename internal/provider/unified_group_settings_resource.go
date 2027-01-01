@@ -87,12 +87,11 @@ func (r *unifiedGroupSettingsResource) Schema(ctx context.Context, _ resource.Sc
 			"| `hide_from_outlook_clients` | `hidden_from_exchange_clients_enabled` |\n\n" +
 			"~> Changes take a few minutes to reach Microsoft Graph. Updating `azuread_group` before that can fail with a 403 error " +
 			"or revert these settings, even with `ignore_changes`. Apply again after a few minutes.\n\n" +
-			"Entra resets the alias of a new group once. If `alias` is set right after the group was created, the creation of this resource takes up to a minute longer.",
+			"Exchange Online resets the alias of a new group once. If `alias` is set right after the group was created, the creation of this resource takes up to a minute longer.",
 		Attributes: attributes,
 	}
 }
 
-// IdentitySchema allows to import the resource with the identity attribute of an import block.
 func (r *unifiedGroupSettingsResource) IdentitySchema(_ context.Context, _ resource.IdentitySchemaRequest, resp *resource.IdentitySchemaResponse) {
 	resp.IdentitySchema = identityschema.Schema{
 		Attributes: map[string]identityschema.Attribute{
@@ -110,7 +109,6 @@ func (r *unifiedGroupSettingsResource) Configure(_ context.Context, req resource
 	}
 }
 
-// ModifyPlan plans the values that Exchange changes as a side effect.
 func (r *unifiedGroupSettingsResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
 		return
@@ -225,7 +223,7 @@ func (r *unifiedGroupSettingsResource) Update(ctx context.Context, req resource.
 			parameters.HiddenFromAddressListsEnabled = config.HiddenFromAddressListsEnabled.ValueBoolPointer()
 		}
 		if changesAddressListVisibility(parameters) {
-			// The setting is not configured. Keep the current value, which can be newer than the state.
+			// Not configured here. The state can be outdated, for example with a saved plan.
 			group, err = r.updater.get(ctx, groupID)
 			if err != nil {
 				resp.Diagnostics.AddError("Unable to update the Microsoft 365 group settings", err.Error())
@@ -249,7 +247,8 @@ func (r *unifiedGroupSettingsResource) Update(ctx context.Context, req resource.
 	resp.Diagnostics.Append(resp.Identity.Set(ctx, unifiedGroupIdentityModel{GroupID: plan.GroupID})...)
 }
 
-// Delete only removes the settings from the state.
+// Delete does not change the group. Exchange has no "unset" for these settings, and
+// the values from before the creation can be outdated.
 func (r *unifiedGroupSettingsResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var groupID types.String
 	resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("group_id"), &groupID)...)

@@ -32,10 +32,8 @@ type fakeExchange struct {
 	originalAlias   string
 	// getStatus holds HTTP statuses for the next reads, 0 means success.
 	getStatus []int
-	// onSet runs after a change was applied.
-	onSet func(group map[string]any)
-	// warning is returned for every change.
-	warning string
+	onSet     func(group map[string]any)
+	warning   string
 }
 
 func newFakeExchange() *fakeExchange {

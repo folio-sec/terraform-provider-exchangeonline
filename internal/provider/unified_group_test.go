@@ -272,7 +272,6 @@ func TestUnifiedGroupSettings_wrongGroup(t *testing.T) {
 	require.Empty(t, f.sets)
 }
 
-// Import blocks are supported with the ID and with the identity.
 func TestUnifiedGroupSettings_importBlock(t *testing.T) {
 	t.Parallel()
 	f := newFakeExchange()

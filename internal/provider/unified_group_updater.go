@@ -14,36 +14,38 @@ import (
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/services/users_and_groups"
 )
 
+// readNotFoundAttempts guards against a single wrong 404: servers do not see a
+// new group at the same time, and a missing group is removed from the state.
 const readNotFoundAttempts = 3
 
-// unifiedGroupClient is implemented by users_and_groups.UnifiedGroupManager.
 type unifiedGroupClient interface {
 	Get(ctx context.Context, identity string) (*users_and_groups.UnifiedGroupResponse, error)
 	Update(ctx context.Context, parameters users_and_groups.UnifiedGroupRequestUpdateParameters) ([]string, error)
 }
 
-// timing controls how long the provider waits for Exchange Online.
+// timing is a field and not a set of constants, so that tests do not have to wait.
 type timing struct {
 	pollInterval time.Duration
-	// aliasSettlePeriod is how long the alias of a new group is watched. Entra
-	// resets it once, about 16 seconds after the group was created.
+	// aliasSettlePeriod is counted from the creation of the group, see settleAlias.
 	aliasSettlePeriod time.Duration
-	// dataSourceWait is how long the data source waits for a group that is not in Exchange Online yet.
+	// dataSourceWait limits how long a missing group is tolerated. A new group
+	// appeared in Exchange Online after 6 to 10 seconds. A longer wait would
+	// only delay the error for a wrong ID.
 	dataSourceWait time.Duration
 }
 
 var defaultTiming = timing{pollInterval: 2 * time.Second, aliasSettlePeriod: time.Minute, dataSourceWait: 30 * time.Second}
 
-// unifiedGroupUpdater reads and changes groups, and hides the delays of Exchange Online.
+// unifiedGroupUpdater hides that changes in Exchange Online are eventually consistent.
 type unifiedGroupUpdater struct {
 	groups unifiedGroupClient
 	timing timing
 }
 
-// warning is a problem that does not fail the operation.
 type warning struct{ summary, detail string }
 
-// get reads the group and makes sure that the identity was resolved as an object ID.
+// get checks the ID of the result, because Exchange also resolves an identity
+// as an alias, name or address and could return another group.
 func (u *unifiedGroupUpdater) get(ctx context.Context, groupID string) (*users_and_groups.UnifiedGroupResponse, error) {
 	group, err := u.groups.Get(ctx, groupID)
 	if err != nil {
@@ -56,7 +58,8 @@ func (u *unifiedGroupUpdater) get(ctx context.Context, groupID string) (*users_a
 }
 
 // waitForGroup waits until a group that was just created in Entra appears in
-// Exchange Online. It gives up when the group is still missing after limit.
+// Exchange Online. limit only applies to a missing group and is not a timeout,
+// so that a throttled request can still wait for its Retry-After.
 func (u *unifiedGroupUpdater) waitForGroup(ctx context.Context, groupID string, limit time.Duration) (*users_and_groups.UnifiedGroupResponse, error) {
 	var group *users_and_groups.UnifiedGroupResponse
 	start := time.Now()
@@ -68,7 +71,7 @@ func (u *unifiedGroupUpdater) waitForGroup(ctx context.Context, groupID string, 
 	return group, err
 }
 
-// find reads an existing group. It returns nil if the group is missing repeatedly.
+// find returns nil if the group does not exist.
 func (u *unifiedGroupUpdater) find(ctx context.Context, groupID string) (*users_and_groups.UnifiedGroupResponse, error) {
 	var group *users_and_groups.UnifiedGroupResponse
 	attempts := 0
@@ -87,8 +90,9 @@ func (u *unifiedGroupUpdater) find(ctx context.Context, groupID string) (*users_
 	return group, nil
 }
 
-// update changes the group, confirms the new values and protects the alias of a new group.
-// isNew tolerates that the group is not visible on every server yet.
+// update changes the group and confirms the new values. For a new group
+// (isNew), a 404 means that the server does not know it yet. For an existing
+// group, it means that the group was deleted.
 func (u *unifiedGroupUpdater) update(ctx context.Context, parameters users_and_groups.UnifiedGroupRequestUpdateParameters, isNew bool) (*users_and_groups.UnifiedGroupResponse, []warning, error) {
 	group, warnings, err := u.apply(ctx, parameters, isNew)
 	if err != nil || parameters.Alias == nil {
@@ -98,7 +102,8 @@ func (u *unifiedGroupUpdater) update(ctx context.Context, parameters users_and_g
 	return group, append(warnings, more...), err
 }
 
-// apply changes the group and waits until the new values can be read.
+// apply waits until the new values can be read. Otherwise the next plan could
+// read an old value and show a change that nobody made.
 func (u *unifiedGroupUpdater) apply(ctx context.Context, parameters users_and_groups.UnifiedGroupRequestUpdateParameters, isNew bool) (*users_and_groups.UnifiedGroupResponse, []warning, error) {
 	isMissing := func(err error) bool { return isNew && command.IsNotFound(err) }
 
@@ -132,7 +137,17 @@ func (u *unifiedGroupUpdater) apply(ctx context.Context, parameters users_and_gr
 	return group, updateWarnings(messages), nil
 }
 
-// settleAlias keeps the alias of a recently created group until Entra no longer resets it.
+// settleAlias watches the alias of a new group and sets it again if it was reset.
+//
+// Exchange Online resets the alias of a group that was created in Entra to its
+// original value once, about 16 seconds after the creation. Without this, apply
+// succeeds and the next plan shows the old alias. This is not documented. It was
+// measured in January 2027: all 4 new groups were reset once, and the alias that
+// was set again stayed. On older groups the alias was not reset, not even by an
+// update of the group in Entra.
+//
+// Waiting before the first change would be simpler, but it would delay every
+// creation and could not tell whether the reset has already happened.
 func (u *unifiedGroupUpdater) settleAlias(ctx context.Context, group *users_and_groups.UnifiedGroupResponse, parameters users_and_groups.UnifiedGroupRequestUpdateParameters) (*users_and_groups.UnifiedGroupResponse, []warning, error) {
 	var warnings []warning
 	deadline := time.Now().Add(remainingSettleTime(group, time.Now(), u.timing.aliasSettlePeriod))
@@ -148,7 +163,8 @@ func (u *unifiedGroupUpdater) settleAlias(ctx context.Context, group *users_and_
 		}
 		switch {
 		case err != nil && ctx.Err() != nil:
-			// All settings were confirmed before, only the observation is incomplete.
+			// The settings are already applied. After an error, the new resource would
+			// be missing in the state, although probably nothing is wrong.
 			return group, append(warnings, warning{"The alias of the new group was not watched long enough",
 				"The timeout ended before it was certain that Entra does not reset the alias. Run a plan later to check it, or use a longer timeout."}), nil
 		case command.IsNotFound(err):
@@ -168,8 +184,8 @@ func (u *unifiedGroupUpdater) settleAlias(ctx context.Context, group *users_and_
 	return group, warnings, nil
 }
 
-// remainingSettleTime returns how long the alias of the group still has to be
-// watched. It never exceeds period, even if the clocks differ.
+// remainingSettleTime is limited to period, because the local clock can be behind
+// the one of Exchange Online.
 func remainingSettleTime(group *users_and_groups.UnifiedGroupResponse, now time.Time, period time.Duration) time.Duration {
 	if group.WhenCreatedUTC == nil {
 		return 0
@@ -177,7 +193,8 @@ func remainingSettleTime(group *users_and_groups.UnifiedGroupResponse, now time.
 	return max(0, min(period, period-now.Sub(group.WhenCreatedUTC.Time)))
 }
 
-// updateWarnings drops the message that nothing had to be changed.
+// updateWarnings drops the message that no settings were modified. It is expected
+// when a value is already set, for example after a retry.
 func updateWarnings(messages []string) []warning {
 	var warnings []warning
 	for _, message := range messages {
@@ -188,7 +205,9 @@ func updateWarnings(messages []string) []warning {
 	return warnings
 }
 
-// isNotReady reports whether the update failed because the group is still being provisioned or updated.
+// isNotReady recognizes the temporary errors of a group that is still being
+// provisioned. Exchange reports them as a generic status 500, so that only the
+// message distinguishes them from other errors.
 func isNotReady(err error) bool {
 	var apiErr *command.APIError
 	if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusInternalServerError {

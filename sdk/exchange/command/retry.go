@@ -39,7 +39,7 @@ func isIdempotent(payload any) bool {
 	return strings.HasPrefix(n.cmdletName(), "Get-") || strings.HasPrefix(n.cmdletName(), "Set-")
 }
 
-// transportError means that no complete response was received.
+// transportError marks errors without a response, where it is unknown whether the cmdlet ran.
 type transportError struct{ error }
 
 func (e transportError) Unwrap() error { return e.error }

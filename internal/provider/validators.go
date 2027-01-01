@@ -7,7 +7,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 )
 
-// rejecting is a validator for strings that fails if check returns true.
 type rejecting struct {
 	check   func(string) bool
 	message string
@@ -25,7 +24,8 @@ func (v rejecting) ValidateString(_ context.Context, req validator.StringRequest
 	}
 }
 
-// hasHTMLEntity reports whether Exchange, which treats the text as HTML, would decode a part of s.
+// hasHTMLEntity detects text that Exchange does not return as it was sent. It
+// stores "&amp;" and "&" in the same way, so the two cannot be told apart.
 func hasHTMLEntity(s string) bool {
 	return html.UnescapeString(s) != s
 }

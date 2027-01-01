@@ -22,7 +22,6 @@ type exchangeOnlineProvider struct {
 	data *providerData
 }
 
-// providerData is passed to resources and data sources.
 type providerData struct {
 	client *exchange.ExchangeOnlineClient
 	timing timing
@@ -42,7 +41,6 @@ type providerModel struct {
 	UseCLI                    types.Bool   `tfsdk:"use_cli"`
 }
 
-// New returns a factory for the provider.
 func New(version string) func() provider.Provider {
 	return func() provider.Provider {
 		return &exchangeOnlineProvider{version: version}

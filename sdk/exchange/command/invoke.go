@@ -30,6 +30,7 @@ func Invoke[P, R any](ctx context.Context, c *Client, cmdletName string, paramet
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", cmdletName, err)
 	}
+	// Requests for the second page always failed with status 400 when this was tested.
 	if data.NextLink != "" {
 		return nil, fmt.Errorf("%s: the result has more than one page, which is not supported", cmdletName)
 	}
