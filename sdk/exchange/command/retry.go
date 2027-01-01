@@ -39,9 +39,18 @@ func isIdempotent(payload any) bool {
 	return strings.HasPrefix(n.cmdletName(), "Get-") || strings.HasPrefix(n.cmdletName(), "Set-")
 }
 
+// transportError means that no complete response was received.
+type transportError struct{ error }
+
+func (e transportError) Unwrap() error { return e.error }
+
 // shouldRetry decides whether the error is transient. A throttled request was
 // not executed, so it is retried for every cmdlet.
 func shouldRetry(err error, idempotent bool) bool {
+	var transportErr transportError
+	if errors.As(err, &transportErr) {
+		return idempotent
+	}
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) {
 		return false
@@ -52,7 +61,8 @@ func shouldRetry(err error, idempotent bool) bool {
 	if !idempotent {
 		return false
 	}
-	if apiErr.StatusCode == http.StatusServiceUnavailable || apiErr.StatusCode == http.StatusGatewayTimeout {
+	switch apiErr.StatusCode {
+	case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
 		return true
 	}
 	for _, name := range retryableExceptions {

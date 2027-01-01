@@ -1,0 +1,130 @@
+package provider
+
+import (
+	"testing"
+
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/stretchr/testify/require"
+)
+
+const testTenantID = "00000000-0000-0000-0000-00000000000a"
+
+func TestProviderCredentials(t *testing.T) {
+	str := types.StringValue
+	tests := map[string]struct {
+		env    map[string]string
+		config providerModel
+		check  func(t *testing.T, secret, certificatePath string, certificate []byte, oidc, cli bool)
+		err    string
+	}{
+		"environment": {
+			env: map[string]string{"ENTRA_TENANT_ID": testTenantID, "ENTRA_CLIENT_SECRET": "env"},
+			check: func(t *testing.T, secret, _ string, _ []byte, oidc, cli bool) {
+				require.Equal(t, "env", secret)
+				require.False(t, oidc)
+				require.True(t, cli)
+			},
+		},
+		"configured secret ignores the certificate of the environment": {
+			env:    map[string]string{"ENTRA_CLIENT_CERTIFICATE": "Zm9v", "ENTRA_CLIENT_CERTIFICATE_PATH": "/env", "ENTRA_USE_OIDC": "true"},
+			config: providerModel{TenantID: str(testTenantID), ClientSecret: str("config")},
+			check: func(t *testing.T, secret, path string, certificate []byte, oidc, _ bool) {
+				require.Equal(t, "config", secret)
+				require.Empty(t, path)
+				require.Empty(t, certificate)
+				require.False(t, oidc)
+			},
+		},
+		"configured OIDC ignores the secret of the environment": {
+			env:    map[string]string{"ENTRA_CLIENT_SECRET": "env"},
+			config: providerModel{TenantID: str(testTenantID), UseOIDC: types.BoolValue(true)},
+			check: func(t *testing.T, secret, _ string, _ []byte, oidc, _ bool) {
+				require.Empty(t, secret)
+				require.True(t, oidc)
+			},
+		},
+		"configured certificate": {
+			config: providerModel{TenantID: str(testTenantID), ClientCertificate: str("Zm9v"), UseCLI: types.BoolValue(false)},
+			check: func(t *testing.T, _, _ string, certificate []byte, _, cli bool) {
+				require.Equal(t, "foo", string(certificate))
+				require.False(t, cli)
+			},
+		},
+		"domain as tenant":    {config: providerModel{TenantID: str("example.onmicrosoft.com")}, err: "must be a UUID"},
+		"missing tenant":      {err: "Set tenant_id"},
+		"invalid certificate": {config: providerModel{TenantID: str(testTenantID), ClientCertificate: str("?")}, err: "base64"},
+		"invalid boolean":     {env: map[string]string{"ENTRA_USE_CLI": "maybe"}, config: providerModel{TenantID: str(testTenantID)}, err: "must be a boolean"},
+		"unknown tenant":      {config: providerModel{TenantID: types.StringUnknown()}, err: "must be known"},
+		"unknown secret":      {config: providerModel{TenantID: str(testTenantID), ClientSecret: types.StringUnknown()}, err: "must be known"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			var diags diag.Diagnostics
+			c := tt.config.credentials(func(key string) string { return tt.env[key] }, &diags)
+			if tt.err != "" {
+				require.True(t, diags.HasError())
+				require.Contains(t, diags.Errors()[0].Detail(), tt.err)
+				return
+			}
+			require.False(t, diags.HasError(), diags)
+			require.Equal(t, testTenantID, c.TenantID)
+			tt.check(t, c.ClientSecret, c.ClientCertificatePath, c.ClientCertificateData, c.EnableAuthenticationUsingOIDC, c.EnableAuthenticatingUsingAzureCLI)
+		})
+	}
+}
+
+// The Azure SDK prefers certificates and secrets, so they have to be disabled for OIDC.
+func TestProviderCredentials_oidcInEnvironment(t *testing.T) {
+	env := map[string]string{"ENTRA_TENANT_ID": testTenantID, "ENTRA_CLIENT_SECRET": "s", "ENTRA_USE_OIDC": "true", "ACTIONS_ID_TOKEN_REQUEST_URL": "u"}
+	var diags diag.Diagnostics
+	c := providerModel{}.credentials(func(key string) string { return env[key] }, &diags)
+	require.False(t, diags.HasError())
+	require.True(t, c.EnableAuthenticationUsingOIDC)
+	require.False(t, c.EnableAuthenticatingUsingClientSecret)
+	require.False(t, c.EnableAuthenticatingUsingClientCertificate)
+	require.Equal(t, "u", c.OIDCTokenRequestURL)
+
+	c = providerModel{ClientSecret: types.StringValue("s")}.credentials(func(key string) string { return env[key] }, &diags)
+	require.True(t, c.EnableAuthenticatingUsingClientSecret)
+	require.False(t, c.EnableAuthenticationUsingOIDC)
+}
+
+func TestProviderCredentials_methods(t *testing.T) {
+	str := types.StringValue
+	allEnv := map[string]string{
+		"ENTRA_TENANT_ID": testTenantID, "ENTRA_CLIENT_ID": "env-client", "ENTRA_CLIENT_SECRET": "env-secret",
+		"ENTRA_CLIENT_CERTIFICATE_PATH": "env-path", "ENTRA_CLIENT_CERTIFICATE_PASSWORD": "env-password",
+	}
+	type result struct {
+		secret, path, password, token string
+		useSecret, useCert, useOIDC   bool
+	}
+	for name, tt := range map[string]struct {
+		config providerModel
+		want   result
+	}{
+		"environment":                         {providerModel{}, result{"env-secret", "env-path", "env-password", "", true, true, false}},
+		"empty strings are not configured":    {providerModel{ClientSecret: str(""), ClientCertificate: str(""), ClientCertificatePath: str(""), OIDCToken: str("")}, result{"env-secret", "env-path", "env-password", "", true, true, false}},
+		"token enables OIDC":                  {providerModel{OIDCToken: str("t")}, result{"", "", "env-password", "t", false, false, true}},
+		"token with OIDC disabled is ignored": {providerModel{OIDCToken: str("t"), UseOIDC: types.BoolValue(false)}, result{"env-secret", "env-path", "env-password", "t", true, true, false}},
+		"certificate path":                    {providerModel{ClientCertificatePath: str("p"), ClientCertificatePassword: str("w")}, result{"", "p", "w", "", true, true, false}},
+		"OIDC and certificate":                {providerModel{ClientCertificatePath: str("p"), UseOIDC: types.BoolValue(true)}, result{"", "p", "env-password", "", false, true, true}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var diags diag.Diagnostics
+			c := tt.config.credentials(func(key string) string { return allEnv[key] }, &diags)
+			require.False(t, diags.HasError(), diags)
+			require.Equal(t, "env-client", c.ClientID)
+			require.Equal(t, tt.want, result{
+				c.ClientSecret, c.ClientCertificatePath, c.ClientCertificatePassword, c.OIDCAssertionToken,
+				c.EnableAuthenticatingUsingClientSecret, c.EnableAuthenticatingUsingClientCertificate, c.EnableAuthenticationUsingOIDC,
+			})
+			require.Equal(t, tt.want.useOIDC, c.EnableAuthenticationUsingGitHubOIDC)
+		})
+	}
+
+	var diags diag.Diagnostics
+	providerModel{UseOIDC: types.BoolUnknown()}.credentials(func(key string) string { return allEnv[key] }, &diags)
+	require.True(t, diags.HasError())
+}

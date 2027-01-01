@@ -2,15 +2,10 @@ package provider
 
 import (
 	"context"
-	"encoding/base64"
 	"os"
-	"strconv"
 
-	"github.com/hashicorp/go-azure-sdk/sdk/auth"
-	"github.com/hashicorp/go-azure-sdk/sdk/environments"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/provider/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -23,8 +18,14 @@ var _ provider.Provider = (*exchangeOnlineProvider)(nil)
 
 type exchangeOnlineProvider struct {
 	version string
-	// client replaces the client built from the configuration in unit tests.
+	// data replaces the data built from the configuration in unit tests.
+	data *providerData
+}
+
+// providerData is passed to resources and data sources.
+type providerData struct {
 	client *exchange.ExchangeOnlineClient
+	timing timing
 }
 
 type providerModel struct {
@@ -57,7 +58,11 @@ func (p *exchangeOnlineProvider) Schema(_ context.Context, _ provider.SchemaRequ
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manages Exchange Online.\n\n" +
 			"~> This provider uses the REST endpoint behind the Exchange Online PowerShell module (`adminapi/beta`). " +
-			"Microsoft does not document it for direct use, so it can change without notice.",
+			"Microsoft does not document it for direct use, so it can change without notice.\n\n" +
+			"## Authentication\n\n" +
+			"The first available credential is used, in this order: client certificate, client secret, OpenID Connect, Azure CLI. " +
+			"If a certificate, a secret or OpenID Connect is set in the provider block, the environment variables of the client certificate and the client secret are ignored. " +
+			"They are also ignored if `ENTRA_USE_OIDC` is `true`.",
 		Attributes: map[string]schema.Attribute{
 			"tenant_id": schema.StringAttribute{
 				MarkdownDescription: "The ID of the Entra tenant. Can also be set with `ENTRA_TENANT_ID`.",
@@ -113,9 +118,9 @@ func (p *exchangeOnlineProvider) Schema(_ context.Context, _ provider.SchemaRequ
 }
 
 func (p *exchangeOnlineProvider) Configure(ctx context.Context, req provider.ConfigureRequest, resp *provider.ConfigureResponse) {
-	if p.client != nil {
-		resp.ResourceData = p.client
-		resp.DataSourceData = p.client
+	if p.data != nil {
+		resp.ResourceData = p.data
+		resp.DataSourceData = p.data
 		return
 	}
 
@@ -125,7 +130,7 @@ func (p *exchangeOnlineProvider) Configure(ctx context.Context, req provider.Con
 		return
 	}
 
-	credentials := config.credentials(&resp.Diagnostics)
+	credentials := config.credentials(os.Getenv, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -136,80 +141,9 @@ func (p *exchangeOnlineProvider) Configure(ctx context.Context, req provider.Con
 		return
 	}
 
-	resp.ResourceData = client
-	resp.DataSourceData = client
-}
-
-func (m providerModel) credentials(diags *diag.Diagnostics) auth.Credentials {
-	str := func(v types.String, name string, envs ...string) string {
-		if v.IsUnknown() {
-			diags.AddAttributeError(path.Root(name), "Unknown provider configuration",
-				"The value of "+name+" must be known when the provider is configured.")
-			return ""
-		}
-		if !v.IsNull() {
-			return v.ValueString()
-		}
-		for _, env := range envs {
-			if s := os.Getenv(env); s != "" {
-				return s
-			}
-		}
-		return ""
-	}
-	boolean := func(v types.Bool, name, env string, fallback bool) bool {
-		if v.IsUnknown() {
-			diags.AddAttributeError(path.Root(name), "Unknown provider configuration",
-				"The value of "+name+" must be known when the provider is configured.")
-			return fallback
-		}
-		if !v.IsNull() {
-			return v.ValueBool()
-		}
-		s := os.Getenv(env)
-		if s == "" {
-			return fallback
-		}
-		b, err := strconv.ParseBool(s)
-		if err != nil {
-			diags.AddAttributeError(path.Root(name), "Invalid provider configuration", env+" must be a boolean: "+err.Error())
-			return fallback
-		}
-		return b
-	}
-
-	useOIDC := boolean(m.UseOIDC, "use_oidc", "ENTRA_USE_OIDC", false)
-	credentials := auth.Credentials{
-		Environment:               *environments.AzurePublic(),
-		TenantID:                  str(m.TenantID, "tenant_id", "ENTRA_TENANT_ID"),
-		ClientID:                  str(m.ClientID, "client_id", "ENTRA_CLIENT_ID"),
-		ClientSecret:              str(m.ClientSecret, "client_secret", "ENTRA_CLIENT_SECRET"),
-		ClientCertificatePath:     str(m.ClientCertificatePath, "client_certificate_path", "ENTRA_CLIENT_CERTIFICATE_PATH"),
-		ClientCertificatePassword: str(m.ClientCertificatePassword, "client_certificate_password", "ENTRA_CLIENT_CERTIFICATE_PASSWORD"),
-		OIDCAssertionToken:        str(m.OIDCToken, "oidc_token", "ENTRA_OIDC_TOKEN"),
-		OIDCTokenRequestURL:       str(m.OIDCRequestURL, "oidc_request_url", "ENTRA_OIDC_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_URL"),
-		OIDCTokenRequestToken:     str(m.OIDCRequestToken, "oidc_request_token", "ENTRA_OIDC_REQUEST_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_TOKEN"),
-
-		EnableAuthenticatingUsingClientCertificate: true,
-		EnableAuthenticatingUsingClientSecret:      true,
-		EnableAuthenticationUsingOIDC:              useOIDC,
-		EnableAuthenticationUsingGitHubOIDC:        useOIDC,
-		EnableAuthenticatingUsingAzureCLI:          boolean(m.UseCLI, "use_cli", "ENTRA_USE_CLI", true),
-	}
-
-	if certificate := str(m.ClientCertificate, "client_certificate", "ENTRA_CLIENT_CERTIFICATE"); certificate != "" {
-		data, err := base64.StdEncoding.DecodeString(certificate)
-		if err != nil {
-			diags.AddAttributeError(path.Root("client_certificate"), "Invalid provider configuration", "client_certificate must be base64-encoded: "+err.Error())
-		}
-		credentials.ClientCertificateData = data
-	}
-
-	if credentials.TenantID == "" && !diags.HasError() {
-		diags.AddAttributeError(path.Root("tenant_id"), "Missing provider configuration",
-			"Set tenant_id or the ENTRA_TENANT_ID environment variable.")
-	}
-	return credentials
+	data := &providerData{client: client, timing: defaultTiming}
+	resp.ResourceData = data
+	resp.DataSourceData = data
 }
 
 func (p *exchangeOnlineProvider) Resources(context.Context) []func() resource.Resource {
@@ -224,15 +158,14 @@ func (p *exchangeOnlineProvider) DataSources(context.Context) []func() datasourc
 	}
 }
 
-// clientFromProviderData extracts the client passed by Configure. It returns
-// nil before the provider is configured.
-func clientFromProviderData(data any, diags *diag.Diagnostics) *exchange.ExchangeOnlineClient {
+// providerDataFrom returns the data passed by Configure, or nil before the provider is configured.
+func providerDataFrom(data any, diags *diag.Diagnostics) *providerData {
 	if data == nil {
 		return nil
 	}
-	client, ok := data.(*exchange.ExchangeOnlineClient)
+	result, ok := data.(*providerData)
 	if !ok {
 		diags.AddError("Unexpected provider data", "This is a bug in the provider.")
 	}
-	return client
+	return result
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -112,6 +113,9 @@ func (c *Client) Request(ctx context.Context, method string, payload any, resp a
 		if err == nil {
 			return nil
 		}
+		if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(err, ctxErr) {
+			return err
+		}
 		if attempt >= maxRetries || !shouldRetry(err, idempotent) {
 			return err
 		}
@@ -129,7 +133,7 @@ func (c *Client) requestOnce(ctx context.Context, method string, payload any, re
 
 	response, err := c.do(request)
 	if err != nil {
-		return "", fmt.Errorf("c.do(): %w", err)
+		return "", transportError{fmt.Errorf("c.do(): %w", err)}
 	}
 	defer func() { _ = response.Body.Close() }()
 
@@ -138,7 +142,7 @@ func (c *Client) requestOnce(ctx context.Context, method string, payload any, re
 		return response.Header.Get("Retry-After"), newAPIError(response, responseBody)
 	}
 	if err != nil {
-		return "", fmt.Errorf("io.ReadAll(): %w", err)
+		return "", transportError{fmt.Errorf("io.ReadAll(): %w", err)}
 	}
 
 	if resp != nil && len(responseBody) > 0 && string(responseBody) != "{}" {

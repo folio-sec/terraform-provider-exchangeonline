@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -92,8 +93,112 @@ func TestInvoke(t *testing.T) {
 		require.Error(t, err)
 		require.Equal(t, 6, calls)
 	})
+	t.Run("retries the known transient exceptions", func(t *testing.T) {
+		for _, name := range []string{"DCOverloadedException", "SuitabilityDirectoryException", "ServerInMMException", "ADServerSettingsChangedException", "StorageTransientException"} {
+			transient := reply{500, `{"error":{"message":"Error","details":[{"message":"|Microsoft.Exchange.Data.` + name + `|busy"}]}}`}
+			_, calls, err := invoke(t, "Get-X", transient, ok)
+			require.NoError(t, err, name)
+			require.Equal(t, 2, calls, name)
+			_, _, err = invoke(t, "New-X", transient, ok)
+			require.Error(t, err, name)
+		}
+	})
 	t.Run("rejects partial results", func(t *testing.T) {
 		_, _, err := invoke(t, "Get-X", reply{200, `{"value":[{}],"@odata.nextLink":"https://example.com"}`})
 		require.ErrorContains(t, err, "more than one page")
 	})
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestInvoke_request(t *testing.T) {
+	var request *http.Request
+	var body string
+	client, err := exchange.NewExchangeOnlineClientForTest(&http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		data, err := io.ReadAll(r.Body)
+		request, body = r, string(data)
+		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{}`))}, err
+	})})
+	require.NoError(t, err)
+	_, err = command.Invoke[map[string]any, struct{}](context.Background(), client.CommandClient, "Get-X", map[string]any{"Identity": "a"})
+	require.NoError(t, err)
+	require.Equal(t, http.MethodPost, request.Method)
+	require.Equal(t, exchange.TestInvokeCommandURL, request.URL.String())
+	require.Equal(t, "Bearer test-token", request.Header.Get("Authorization"))
+	require.NotEmpty(t, request.Header.Get("X-AnchorMailbox"))
+	require.JSONEq(t, `{"CmdletInput":{"CmdletName":"Get-X","Parameters":{"Identity":"a"}}}`, body)
+}
+
+func TestInvoke_connectionErrors(t *testing.T) {
+	// A connection timeout is a context.DeadlineExceeded as well, although the context is still valid.
+	for _, failure := range []error{io.ErrUnexpectedEOF, context.DeadlineExceeded} {
+		testConnectionError(t, failure)
+	}
+}
+
+func testConnectionError(t *testing.T, failure error) {
+	t.Helper()
+	for cmdlet, want := range map[string]int{"Get-X": 2, "Set-X": 2, "New-X": 1, "Remove-X": 1} {
+		calls := 0
+		client, err := exchange.NewExchangeOnlineClientForTest(&http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			if calls++; calls == 1 {
+				return nil, failure
+			}
+			return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"value":[]}`))}, nil
+		})})
+		require.NoError(t, err)
+		_, err = command.Invoke[struct{}, struct{}](context.Background(), client.CommandClient, cmdlet, struct{}{})
+		require.Equal(t, want == 2, err == nil, cmdlet)
+		require.Equal(t, want, calls, cmdlet)
+	}
+}
+
+func TestInvoke_stopsWhenCanceled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	calls := 0
+	client, err := exchange.NewExchangeOnlineClientForTest(&http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		calls++
+		cancel()
+		return &http.Response{StatusCode: 429, Header: http.Header{"Retry-After": {"60"}}, Body: io.NopCloser(strings.NewReader(""))}, nil
+	})})
+	require.NoError(t, err)
+	_, err = command.Invoke[struct{}, struct{}](ctx, client.CommandClient, "Get-X", struct{}{})
+	require.ErrorIs(t, err, context.Canceled)
+	require.Equal(t, 1, calls)
+}
+
+type brokenBody struct{}
+
+func (brokenBody) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
+func (brokenBody) Close() error             { return nil }
+
+func TestInvoke_interruptedResponse(t *testing.T) {
+	calls := 0
+	client, err := exchange.NewExchangeOnlineClientForTest(&http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		if calls++; calls == 1 {
+			return &http.Response{StatusCode: 200, Header: http.Header{}, Body: brokenBody{}}, nil
+		}
+		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"value":[{}]}`))}, nil
+	})})
+	require.NoError(t, err)
+	result, err := command.Invoke[struct{}, struct{}](context.Background(), client.CommandClient, "Get-X", struct{}{})
+	require.NoError(t, err)
+	require.Len(t, result.Value, 1)
+}
+
+func TestInvoke_retryAfter(t *testing.T) {
+	calls := 0
+	client, err := exchange.NewExchangeOnlineClientForTest(&http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		if calls++; calls == 1 {
+			return &http.Response{StatusCode: 429, Header: http.Header{"Retry-After": {"0.2"}}, Body: io.NopCloser(strings.NewReader(""))}, nil
+		}
+		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{}`))}, nil
+	})})
+	require.NoError(t, err)
+	start := time.Now()
+	_, err = command.Invoke[struct{}, struct{}](context.Background(), client.CommandClient, "Get-X", struct{}{})
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, time.Since(start), 200*time.Millisecond)
 }

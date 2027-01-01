@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -51,6 +52,19 @@ func (s *UnifiedGroupSettings) customAttributes() [customAttributeCount]*types.S
 	}
 }
 
+func (s *UnifiedGroupSettings) strings() []*types.String {
+	custom := s.customAttributes()
+	return append([]*types.String{&s.Alias, &s.PrimarySmtpAddress, &s.MailTip, &s.MaxSendSize, &s.MaxReceiveSize}, custom[:]...)
+}
+
+func (s *UnifiedGroupSettings) bools() []*types.Bool {
+	return []*types.Bool{
+		&s.AlwaysSubscribeMembersToCalendarEvents, &s.AutoSubscribeNewMembers, &s.CalendarMemberReadOnly, &s.ConnectorsEnabled,
+		&s.HiddenFromAddressListsEnabled, &s.HiddenFromExchangeClientsEnabled, &s.RequireSenderAuthenticationEnabled,
+		&s.SubscriptionEnabled, &s.WelcomeMessageEnabled,
+	}
+}
+
 func remoteCustomAttributes(g *users_and_groups.UnifiedGroupResponse) [customAttributeCount]string {
 	return [...]string{
 		g.CustomAttribute1, g.CustomAttribute2, g.CustomAttribute3, g.CustomAttribute4, g.CustomAttribute5,
@@ -97,6 +111,51 @@ func (s *UnifiedGroupSettings) refresh(g *users_and_groups.UnifiedGroupResponse)
 	}
 }
 
+// fillUnknown sets the values that were unknown in the plan. Known values have
+// to stay as planned, even if someone changed the group in the meantime:
+// Terraform rejects a different result, and the next refresh shows the change.
+func (s *UnifiedGroupSettings) fillUnknown(g *users_and_groups.UnifiedGroupResponse) {
+	remote := *s
+	remote.refresh(g)
+
+	remoteStrings, remoteBools := remote.strings(), remote.bools()
+	for i, v := range s.strings() {
+		if v.IsUnknown() {
+			*v = *remoteStrings[i]
+		}
+	}
+	for i, v := range s.bools() {
+		if v.IsUnknown() {
+			*v = *remoteBools[i]
+		}
+	}
+}
+
+// planSideEffects adjusts the planned values of settings that are not
+// configured, but that Exchange changes together with another setting.
+func planSideEffects(config, plan, state UnifiedGroupSettings) UnifiedGroupSettings {
+	// An email address policy can derive the address from the alias.
+	if config.PrimarySmtpAddress.IsNull() && !plan.Alias.Equal(state.Alias) {
+		plan.PrimarySmtpAddress = types.StringUnknown()
+	}
+
+	if !plan.SubscriptionEnabled.Equal(state.SubscriptionEnabled) ||
+		!plan.AutoSubscribeNewMembers.Equal(state.AutoSubscribeNewMembers) ||
+		!plan.AlwaysSubscribeMembersToCalendarEvents.Equal(state.AlwaysSubscribeMembersToCalendarEvents) {
+		if config.SubscriptionEnabled.IsNull() {
+			plan.SubscriptionEnabled = types.BoolUnknown()
+		}
+		if config.AutoSubscribeNewMembers.IsNull() {
+			plan.AutoSubscribeNewMembers = types.BoolUnknown()
+		}
+		if config.AlwaysSubscribeMembersToCalendarEvents.IsNull() {
+			plan.AlwaysSubscribeMembersToCalendarEvents = types.BoolUnknown()
+		}
+	}
+
+	return plan
+}
+
 // updateParameters returns the parameters that turn state into plan. Values
 // that are not managed or did not change are omitted. On creation, state is the
 // zero value, so that every configured value is sent.
@@ -140,44 +199,48 @@ func updateParameters(groupID string, plan, state UnifiedGroupSettings) (users_a
 		*parameter = str(*planned[i], *current[i])
 	}
 
-	// Exchange copies a changed HiddenFromExchangeClientsEnabled to
-	// HiddenFromAddressListsEnabled unless both are sent.
-	if p.HiddenFromExchangeClientsEnabled != nil && p.HiddenFromAddressListsEnabled == nil {
-		if v := plan.HiddenFromAddressListsEnabled; !v.IsNull() && !v.IsUnknown() {
-			p.HiddenFromAddressListsEnabled = v.ValueBoolPointer()
-		}
-	}
-
 	return p, changed
 }
 
-// isApplied reports whether the group already has all values in p.
-func isApplied(p users_and_groups.UnifiedGroupRequestUpdateParameters, g *users_and_groups.UnifiedGroupResponse) bool {
-	str := func(want *string, got string, same func(a, b string) bool) bool {
-		return want == nil || *want == got || (same != nil && same(*want, got))
+// changesAddressListVisibility reports whether Exchange would change
+// HiddenFromAddressListsEnabled as a side effect: it copies a changed
+// HiddenFromExchangeClientsEnabled unless both are sent.
+func changesAddressListVisibility(p users_and_groups.UnifiedGroupRequestUpdateParameters) bool {
+	return p.HiddenFromExchangeClientsEnabled != nil && p.HiddenFromAddressListsEnabled == nil
+}
+
+// pendingParameters returns the names of the parameters in p that the group does not have yet.
+func pendingParameters(p users_and_groups.UnifiedGroupRequestUpdateParameters, g *users_and_groups.UnifiedGroupResponse) []string {
+	var pending []string
+	str := func(name string, want *string, got string, same func(a, b string) bool) {
+		if want != nil && *want != got && (same == nil || !same(*want, got)) {
+			pending = append(pending, name)
+		}
 	}
-	boolean := func(want *bool, got bool) bool {
-		return want == nil || *want == got
+	boolean := func(name string, want *bool, got bool) {
+		if want != nil && *want != got {
+			pending = append(pending, name)
+		}
 	}
 
-	applied := str(p.Alias, g.Alias, nil) &&
-		str(p.PrimarySmtpAddress, g.PrimarySmtpAddress, strings.EqualFold) &&
-		boolean(p.AlwaysSubscribeMembersToCalendarEvents, g.AlwaysSubscribeMembersToCalendarEvents) &&
-		boolean(p.AutoSubscribeNewMembers, g.AutoSubscribeNewMembers) &&
-		boolean(p.CalendarMemberReadOnly, g.CalendarMemberReadOnly) &&
-		boolean(p.ConnectorsEnabled, g.ConnectorsEnabled) &&
-		boolean(p.HiddenFromAddressListsEnabled, g.HiddenFromAddressListsEnabled) &&
-		boolean(p.HiddenFromExchangeClientsEnabled, g.HiddenFromExchangeClientsEnabled) &&
-		boolean(p.RequireSenderAuthenticationEnabled, g.RequireSenderAuthenticationEnabled) &&
-		boolean(p.SubscriptionEnabled, g.SubscriptionEnabled) &&
-		boolean(p.UnifiedGroupWelcomeMessageEnabled, g.WelcomeMessageEnabled) &&
-		str(p.MailTip, mailTipText(g.MailTip), nil) &&
-		str(p.MaxSendSize, normalizeSize(g.MaxSendSize), sameSize) &&
-		str(p.MaxReceiveSize, normalizeSize(g.MaxReceiveSize), sameSize)
+	str("alias", p.Alias, g.Alias, nil)
+	str("primary_smtp_address", p.PrimarySmtpAddress, g.PrimarySmtpAddress, strings.EqualFold)
+	boolean("always_subscribe_members_to_calendar_events", p.AlwaysSubscribeMembersToCalendarEvents, g.AlwaysSubscribeMembersToCalendarEvents)
+	boolean("auto_subscribe_new_members", p.AutoSubscribeNewMembers, g.AutoSubscribeNewMembers)
+	boolean("calendar_member_read_only", p.CalendarMemberReadOnly, g.CalendarMemberReadOnly)
+	boolean("connectors_enabled", p.ConnectorsEnabled, g.ConnectorsEnabled)
+	boolean("hidden_from_address_lists_enabled", p.HiddenFromAddressListsEnabled, g.HiddenFromAddressListsEnabled)
+	boolean("hidden_from_exchange_clients_enabled", p.HiddenFromExchangeClientsEnabled, g.HiddenFromExchangeClientsEnabled)
+	boolean("require_sender_authentication_enabled", p.RequireSenderAuthenticationEnabled, g.RequireSenderAuthenticationEnabled)
+	boolean("subscription_enabled", p.SubscriptionEnabled, g.SubscriptionEnabled)
+	boolean("welcome_message_enabled", p.UnifiedGroupWelcomeMessageEnabled, g.WelcomeMessageEnabled)
+	str("mail_tip", p.MailTip, mailTipText(g.MailTip), nil)
+	str("max_send_size", p.MaxSendSize, normalizeSize(g.MaxSendSize), sameSize)
+	str("max_receive_size", p.MaxReceiveSize, normalizeSize(g.MaxReceiveSize), sameSize)
 
 	remote := remoteCustomAttributes(g)
 	for i, want := range parameterCustomAttributes(&p) {
-		applied = applied && str(*want, remote[i], nil)
+		str(fmt.Sprintf("custom_attribute%d", i+1), *want, remote[i], nil)
 	}
-	return applied
+	return pending
 }

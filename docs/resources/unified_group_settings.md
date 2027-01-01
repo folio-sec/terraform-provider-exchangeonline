@@ -99,8 +99,8 @@ resource "exchangeonline_unified_group_settings" "example" {
 - `custom_attribute8` (String) The value of `CustomAttribute8`. An empty string removes it.
 - `custom_attribute9` (String) The value of `CustomAttribute9`. An empty string removes it.
 - `hidden_from_address_lists_enabled` (Boolean) Whether the group is hidden from the global address list and other address lists.
-- `hidden_from_exchange_clients_enabled` (Boolean) Whether the group is hidden from Outlook clients. Exchange applies a change of this value to `hidden_from_address_lists_enabled` too, unless that attribute is also configured.
-- `mail_tip` (String) The text shown to senders. An empty string removes it. Markup, line breaks and surrounding white space are not supported.
+- `hidden_from_exchange_clients_enabled` (Boolean) Whether the group is hidden from Outlook clients. This does not change `hidden_from_address_lists_enabled`, unlike `Set-UnifiedGroup`.
+- `mail_tip` (String) The text shown to senders. An empty string removes it. Markup, HTML entities, line breaks and surrounding white space are not supported.
 - `max_receive_size` (String) The maximum size of messages sent to the group, for example `36MB` or `unlimited`.
 - `max_send_size` (String) The maximum size of messages sent by the group, for example `35MB` or `unlimited`.
 - `primary_smtp_address` (String) The primary email address. Exchange keeps the previous address as a secondary address.

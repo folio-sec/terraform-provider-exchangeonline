@@ -10,6 +10,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+
+	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/services/users_and_groups"
 )
 
 var (
@@ -18,7 +20,7 @@ var (
 )
 
 type unifiedGroupDataSource struct {
-	groups unifiedGroupClient
+	updater unifiedGroupUpdater
 }
 
 type unifiedGroupDataSourceModel struct {
@@ -96,8 +98,8 @@ func (d *unifiedGroupDataSource) ConfigValidators(context.Context) []datasource.
 }
 
 func (d *unifiedGroupDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
-	if client := clientFromProviderData(req.ProviderData, &resp.Diagnostics); client != nil {
-		d.groups = client.UnifiedGroup
+	if data := providerDataFrom(req.ProviderData, &resp.Diagnostics); data != nil {
+		d.updater = unifiedGroupUpdater{groups: data.client.UnifiedGroup, timing: data.timing}
 	}
 }
 
@@ -110,23 +112,22 @@ func (d *unifiedGroupDataSource) Read(ctx context.Context, req datasource.ReadRe
 	ctx, cancel := context.WithTimeout(ctx, defaultReadTimeout)
 	defer cancel()
 
-	identity := data.GroupID.ValueString()
-	if !data.Alias.IsNull() {
-		identity = data.Alias.ValueString()
-	} else if !data.PrimarySmtpAddress.IsNull() {
-		identity = data.PrimarySmtpAddress.ValueString()
+	identity, actual := data.lookup()
+	var group *users_and_groups.UnifiedGroupResponse
+	var err error
+	if data.GroupID.IsNull() {
+		group, err = d.updater.groups.Get(ctx, identity)
+	} else {
+		// The ID can belong to a group that was created in Entra a moment ago.
+		group, err = d.updater.waitForGroup(ctx, identity, d.updater.timing.dataSourceWait)
 	}
-
-	group, err := d.groups.Get(ctx, identity)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to read the Microsoft 365 group", err.Error())
 		return
 	}
 
 	// Exchange accepts any kind of identity, so check that the intended property matched.
-	if (!data.GroupID.IsNull() && !strings.EqualFold(group.ExternalDirectoryObjectId, identity)) ||
-		(!data.Alias.IsNull() && !strings.EqualFold(group.Alias, identity)) ||
-		(!data.PrimarySmtpAddress.IsNull() && !strings.EqualFold(group.PrimarySmtpAddress, identity)) {
+	if !strings.EqualFold(actual(group), identity) {
 		resp.Diagnostics.AddError("Unable to read the Microsoft 365 group",
 			"No group has the requested value. Exchange Online matched "+identity+" with another property of the group "+group.ExternalDirectoryObjectId+".")
 		return
@@ -148,4 +149,16 @@ func (d *unifiedGroupDataSource) Read(ctx context.Context, req datasource.ReadRe
 	data.EmailAddresses = addresses
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
+}
+
+// lookup returns the configured identity, and a function that returns the property it has to match.
+func (m unifiedGroupDataSourceModel) lookup() (string, func(*users_and_groups.UnifiedGroupResponse) string) {
+	switch {
+	case !m.Alias.IsNull():
+		return m.Alias.ValueString(), func(g *users_and_groups.UnifiedGroupResponse) string { return g.Alias }
+	case !m.PrimarySmtpAddress.IsNull():
+		return m.PrimarySmtpAddress.ValueString(), func(g *users_and_groups.UnifiedGroupResponse) string { return g.PrimarySmtpAddress }
+	default:
+		return m.GroupID.ValueString(), func(g *users_and_groups.UnifiedGroupResponse) string { return g.ExternalDirectoryObjectId }
+	}
 }

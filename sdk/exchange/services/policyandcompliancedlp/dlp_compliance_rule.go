@@ -573,6 +573,10 @@ func (m *DlpComplianceRuleManager) Read(ctx context.Context, params DlpComplianc
 		return nil, fmt.Errorf("failed to read DLP compliance rule: %w", err)
 	}
 
+	if len(data.Value) == 0 {
+		return nil, fmt.Errorf("DLP compliance rule not found")
+	}
+
 	return &data.Value[0], nil
 }
 

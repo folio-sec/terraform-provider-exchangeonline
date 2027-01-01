@@ -276,6 +276,10 @@ func (m *DlpCompliancePolicyManager) Read(ctx context.Context, params DlpComplia
 		return nil, fmt.Errorf("failed to read DLP compliance policy: %w", err)
 	}
 
+	if len(data.Value) == 0 {
+		return nil, fmt.Errorf("DLP compliance policy not found")
+	}
+
 	return &data.Value[0], nil
 }
 

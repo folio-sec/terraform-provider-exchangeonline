@@ -24,11 +24,7 @@ and the Entra role Exchange Administrator. Only the public cloud is supported, a
 make build
 make test
 make generate # updates docs/
-make testacc  # creates real groups, see below
 ```
-
-The acceptance tests need `ENTRA_TENANT_ID`, `ENTRA_INITIAL_DOMAIN`, `ENTRA_CLIENT_ID` and `ENTRA_CLIENT_SECRET`
-(or `ENTRA_USE_OIDC`). The service principal additionally needs the Microsoft Graph permission `Group.ReadWrite.All`.
 
 ## Requirements
 

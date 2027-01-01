@@ -4,6 +4,8 @@ page_title: "exchangeonline Provider"
 description: |-
   Manages Exchange Online.
   ~> This provider uses the REST endpoint behind the Exchange Online PowerShell module (adminapi/beta). Microsoft does not document it for direct use, so it can change without notice.
+  Authentication
+  The first available credential is used, in this order: client certificate, client secret, OpenID Connect, Azure CLI. If a certificate, a secret or OpenID Connect is set in the provider block, the environment variables of the client certificate and the client secret are ignored. They are also ignored if ENTRA_USE_OIDC is true.
 ---
 
 # exchangeonline Provider
@@ -11,6 +13,10 @@ description: |-
 Manages Exchange Online.
 
 ~> This provider uses the REST endpoint behind the Exchange Online PowerShell module (`adminapi/beta`). Microsoft does not document it for direct use, so it can change without notice.
+
+## Authentication
+
+The first available credential is used, in this order: client certificate, client secret, OpenID Connect, Azure CLI. If a certificate, a secret or OpenID Connect is set in the provider block, the environment variables of the client certificate and the client secret are ignored. They are also ignored if `ENTRA_USE_OIDC` is `true`.
 
 ## Example Usage
 

@@ -29,7 +29,7 @@ var unifiedGroupBoolDescriptions = map[string]string{
 	"calendar_member_read_only":                   "Whether members have read-only access to the group calendar.",
 	"connectors_enabled":                          "Whether connectors can be used in the group.",
 	"hidden_from_address_lists_enabled":           "Whether the group is hidden from the global address list and other address lists.",
-	"hidden_from_exchange_clients_enabled":        "Whether the group is hidden from Outlook clients. Exchange applies a change of this value to `hidden_from_address_lists_enabled` too, unless that attribute is also configured.",
+	"hidden_from_exchange_clients_enabled":        "Whether the group is hidden from Outlook clients. This does not change `hidden_from_address_lists_enabled`, unlike `Set-UnifiedGroup`.",
 	"require_sender_authentication_enabled":       "Whether only authenticated (internal) senders can send to the group. This is the opposite of `external_senders_allowed` in `azuread_group`.",
 	"subscription_enabled":                        "Whether subscriptions to conversations and calendar events are enabled. `auto_subscribe_new_members` must be `false` to disable this.",
 	"welcome_message_enabled":                     "Whether a welcome message is sent to new members.",
@@ -52,10 +52,11 @@ func unifiedGroupStringSettings() map[string]stringSetting {
 			validators:  []validator.String{stringvalidator.LengthAtLeast(3)},
 		},
 		"mail_tip": {
-			description: "The text shown to senders. An empty string removes it. Markup, line breaks and surrounding white space are not supported.",
+			description: "The text shown to senders. An empty string removes it. Markup, HTML entities, line breaks and surrounding white space are not supported.",
 			validators: []validator.String{
 				stringvalidator.UTF8LengthAtMost(175),
-				notMatching{pattern: mailTipMarkup, message: "must not contain markup, line breaks, tabs or surrounding white space"},
+				rejecting{check: mailTipMarkup.MatchString, message: "must not contain markup, line breaks, tabs or surrounding white space"},
+				rejecting{check: hasHTMLEntity, message: "must not contain HTML entities such as &amp;, write the character itself"},
 			},
 		},
 		"max_send_size":    {description: "The maximum size of messages sent by the group, for example `35MB` or `unlimited`.", validators: size},

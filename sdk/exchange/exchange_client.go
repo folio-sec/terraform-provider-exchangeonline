@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"time"
 
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/command"
@@ -14,6 +15,8 @@ import (
 	"github.com/hashicorp/go-azure-sdk/sdk/environments"
 	"golang.org/x/oauth2"
 )
+
+var tenantIDPattern = regexp.MustCompile(`^(?i)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
 
 type ExchangeOnlineClient struct {
 	httpClient              *http.Client
@@ -33,10 +36,22 @@ func WithExchangeOnlineHttpClient(httpClient *http.Client) ExchangeOnlineClientO
 	}
 }
 
+// anchorMailbox returns the anchor for routing requests. It has to reach the same server every time,
+// because other servers do not see a change immediately. This was measured for APP with a tenant ID
+// and for UPN with a domain. APP with a domain reaches varying servers, and UPN with a tenant ID
+// reaches the wrong region.
+func anchorMailbox(tenantID string) string {
+	return fmt.Sprintf("APP:SystemMailbox{bb558c35-97f1-4cb9-8ff7-d53741dc928c}@%s", tenantID)
+}
+
 // NewExchangeOnlineClient creates a client for the tenant of the credentials.
 func NewExchangeOnlineClient(credentials auth.Credentials, options ...ExchangeOnlineClientOption) (*ExchangeOnlineClient, error) {
 	if credentials.EnableAuthenticatingUsingManagedIdentity {
 		return nil, fmt.Errorf("authentication using Managed Identity is not supported for exchange online client")
+	}
+
+	if !tenantIDPattern.MatchString(credentials.TenantID) {
+		return nil, fmt.Errorf("the tenant ID must be a UUID, got %q", credentials.TenantID)
 	}
 
 	client := &ExchangeOnlineClient{
@@ -52,19 +67,13 @@ func NewExchangeOnlineClient(credentials auth.Credentials, options ...ExchangeOn
 		nil,
 	).WithResourceIdentifier("https://outlook.office365.com")
 
-	mailboxGuid := "bb558c35-97f1-4cb9-8ff7-d53741dc928c"
-	// The anchor has to reach the same server every time, because other servers do not see a change
-	// immediately. This was measured for APP with a tenant ID and for UPN with a domain. APP with a
-	// domain reaches varying servers, and UPN with a tenant ID reaches the wrong region.
-	anchor := fmt.Sprintf("APP:SystemMailbox{%s}@%s", mailboxGuid, credentials.TenantID)
-
 	endpointManager, err := endpoint.NewExchangeEndpointManager(api)
 	if err != nil {
 		return nil, fmt.Errorf("endpoint.NewExchangeEndpointManager(): %w", err)
 	}
 
 	commandClient, err := command.NewClient(
-		anchor,
+		anchorMailbox(credentials.TenantID),
 		credentials,
 		api,
 		endpointManager,

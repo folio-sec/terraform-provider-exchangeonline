@@ -52,9 +52,9 @@ data "exchangeonline_unified_group" "example" {
 - `display_name` (String) The display name.
 - `email_addresses` (Set of String) All proxy addresses with their prefix. The prefix of the primary address is `SMTP:`.
 - `hidden_from_address_lists_enabled` (Boolean) Whether the group is hidden from the global address list and other address lists.
-- `hidden_from_exchange_clients_enabled` (Boolean) Whether the group is hidden from Outlook clients. Exchange applies a change of this value to `hidden_from_address_lists_enabled` too, unless that attribute is also configured.
+- `hidden_from_exchange_clients_enabled` (Boolean) Whether the group is hidden from Outlook clients. This does not change `hidden_from_address_lists_enabled`, unlike `Set-UnifiedGroup`.
 - `id` (String) The same value as `group_id`.
-- `mail_tip` (String) The text shown to senders. An empty string removes it. Markup, line breaks and surrounding white space are not supported.
+- `mail_tip` (String) The text shown to senders. An empty string removes it. Markup, HTML entities, line breaks and surrounding white space are not supported.
 - `max_receive_size` (String) The maximum size of messages sent to the group, for example `36MB` or `unlimited`.
 - `max_send_size` (String) The maximum size of messages sent by the group, for example `35MB` or `unlimited`.
 - `notes` (String) The description of the group.

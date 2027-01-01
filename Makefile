@@ -1,16 +1,13 @@
 TEST ?= ./...
 TESTARGS ?=
 
-.PHONY: build test testacc generate lint
+.PHONY: build test generate lint
 
 build:
 	go build ./...
 
 test:
 	go test $(TEST) $(TESTARGS)
-
-testacc:
-	TF_ACC=1 go test -timeout 20m -run '^TestAcc' ./internal/... $(TESTARGS)
 
 generate:
 	terraform fmt -recursive ./examples/

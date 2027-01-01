@@ -61,12 +61,16 @@ func (c *ComplianceEndpointManager) GetApiEndpoint(ctx context.Context, token st
 	req.Header.Add("Authorization", fmt.Sprintf("Bearer %s", token))
 	req.Header.Add("X-AnchorMailbox", c.anchor)
 
-	response, _ := c.doWithoutRedirect(req)
+	response, err := c.doWithoutRedirect(req)
+	if err != nil {
+		return "", fmt.Errorf("failed to look up the compliance endpoint: %w", err)
+	}
+	defer func() { _ = response.Body.Close() }()
 
 	location, err := url.Parse(response.Header.Get("Location"))
-	if err != nil {
+	if err != nil || location.Hostname() == "" {
 		responseBody, _ := io.ReadAll(response.Body)
-		return "", fmt.Errorf("invalid location header, %s, status code: %d, body: %s", location, response.StatusCode, responseBody)
+		return "", fmt.Errorf("invalid location header %q, status code: %d, body: %s", response.Header.Get("Location"), response.StatusCode, responseBody)
 	}
 
 	parts := strings.Split(location.Hostname(), ".")
@@ -75,18 +79,11 @@ func (c *ComplianceEndpointManager) GetApiEndpoint(ctx context.Context, token st
 	return c.endpoint, nil
 }
 
+// doWithoutRedirect uses a copy of the client, because the original can be in use by other requests.
 func (c *ComplianceEndpointManager) doWithoutRedirect(req *http.Request) (*http.Response, error) {
-	originalCheckRedirect := c.httpClient.CheckRedirect
-	originalTransport := c.httpClient.Transport
-	c.httpClient.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
+	client := *c.httpClient
+	client.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
 		return http.ErrUseLastResponse
 	}
-	c.httpClient.Transport = nil
-
-	resp, err := c.httpClient.Do(req)
-
-	c.httpClient.CheckRedirect = originalCheckRedirect
-	c.httpClient.Transport = originalTransport
-
-	return resp, err
+	return client.Do(req)
 }

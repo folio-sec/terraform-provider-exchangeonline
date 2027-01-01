@@ -30,6 +30,12 @@ type fakeExchange struct {
 	// resetAliasAfter resets the alias once, after that many reads following a change.
 	resetAliasAfter int
 	originalAlias   string
+	// getStatus holds HTTP statuses for the next reads, 0 means success.
+	getStatus []int
+	// onSet runs after a change was applied.
+	onSet func(group map[string]any)
+	// warning is returned for every change.
+	warning string
 }
 
 func newFakeExchange() *fakeExchange {
@@ -75,13 +81,23 @@ func cmdletError(exception, message string) map[string]any {
 
 func (f *fakeExchange) handle(cmdlet string, p map[string]any) (int, map[string]any) {
 	identity := p["Identity"]
-	if f.notFound > 0 || f.group == nil || (identity != testGroupID && identity != f.group["Alias"] && identity != f.group["PrimarySmtpAddress"] && identity != f.group["DisplayName"]) {
+	if f.notFound > 0 || f.group == nil || (identity != testGroupID && !strings.EqualFold(fmt.Sprint(identity), fmt.Sprint(f.group["Alias"])) && identity != f.group["PrimarySmtpAddress"] && identity != f.group["DisplayName"]) {
 		f.notFound--
 		return 404, cmdletError("Microsoft.Exchange.Configuration.Tasks.ManagementObjectNotFoundException", "couldn't be found")
 	}
 
 	switch cmdlet {
 	case "Get-UnifiedGroup":
+		if len(f.getStatus) > 0 {
+			status := f.getStatus[0]
+			f.getStatus = f.getStatus[1:]
+			if status == 404 {
+				return status, cmdletError("Microsoft.Exchange.Configuration.Tasks.ManagementObjectNotFoundException", "couldn't be found")
+			}
+			if status != 0 {
+				return status, map[string]any{}
+			}
+		}
 		if f.resetAliasAfter > 0 && f.group["Alias"] != f.originalAlias {
 			if f.resetAliasAfter--; f.resetAliasAfter == 0 {
 				f.group["Alias"] = f.originalAlias
@@ -105,18 +121,33 @@ func (f *fakeExchange) handle(cmdlet string, p map[string]any) (int, map[string]
 			case "MailTip":
 				f.group[name] = nil
 				if value != "" {
-					f.group[name] = mailTipPrefix + html.EscapeString(value.(string)) + mailTipSuffix
+					f.group[name] = "<html>\r\n<body>\r\n" + html.EscapeString(html.UnescapeString(value.(string))) + "\r\n</body>\r\n</html>\r\n"
 				}
 			case "MaxSendSize", "MaxReceiveSize":
-				n, _ := sizeBytes(value.(string))
-				if f.group[name] = "Unlimited"; n >= 0 {
-					f.group[name] = fmt.Sprintf("x (%d bytes)", n)
+				// Real notations, so that the fake does not depend on the conversion under test.
+				size, ok := map[string]string{
+					"Unlimited": "Unlimited",
+					"10240 KB":  "10 MB (10,485,760 bytes)",
+					"1 GB":      "1 GB (1,073,741,824 bytes)",
+				}[value.(string)]
+				if !ok {
+					return 400, cmdletError("ParameterBindingException", "the fake does not know this size")
 				}
+				f.group[name] = size
+			case "PrimarySmtpAddress":
+				f.group[name] = strings.ToLower(value.(string))
 			default:
 				f.group[name] = value
 			}
 		}
-		return 200, map[string]any{"value": []any{}}
+		if f.onSet != nil {
+			f.onSet(f.group)
+		}
+		warnings := []string{}
+		if f.warning != "" {
+			warnings = append(warnings, f.warning)
+		}
+		return 200, map[string]any{"value": []any{}, "@adminapi.warnings": warnings}
 	}
 	return 400, map[string]any{}
 }
@@ -137,15 +168,18 @@ func (f *fakeExchange) lastSet(t *testing.T) map[string]any {
 	return f.sets[len(f.sets)-1]
 }
 
+var testTiming = timing{pollInterval: 5 * time.Millisecond, aliasSettlePeriod: 300 * time.Millisecond, dataSourceWait: time.Second}
+
 func (f *fakeExchange) factories(t *testing.T) map[string]func() (tfprotov6.ProviderServer, error) {
 	t.Helper()
-	poll, settle := pollInterval, aliasSettlePeriod
-	pollInterval, aliasSettlePeriod = 5*time.Millisecond, 300*time.Millisecond
-	t.Cleanup(func() { pollInterval, aliasSettlePeriod = poll, settle })
+	return f.factoriesWithTiming(t, testTiming)
+}
 
+func (f *fakeExchange) factoriesWithTiming(t *testing.T, timing timing) map[string]func() (tfprotov6.ProviderServer, error) {
+	t.Helper()
 	client, err := exchange.NewExchangeOnlineClientForTest(&http.Client{Transport: f})
 	require.NoError(t, err)
 	return map[string]func() (tfprotov6.ProviderServer, error){
-		"exchangeonline": providerserver.NewProtocol6WithError(&exchangeOnlineProvider{version: "test", client: client}),
+		"exchangeonline": providerserver.NewProtocol6WithError(&exchangeOnlineProvider{version: "test", data: &providerData{client: client, timing: timing}}),
 	}
 }
