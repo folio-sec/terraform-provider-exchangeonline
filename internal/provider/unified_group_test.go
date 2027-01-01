@@ -7,8 +7,11 @@ import (
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/tfversion"
 	"github.com/stretchr/testify/require"
 )
 
@@ -267,6 +270,49 @@ func TestUnifiedGroupSettings_wrongGroup(t *testing.T) {
 		Steps:                    []resource.TestStep{{Config: settingsConfig(`alias = "x"`), ExpectError: regexp.MustCompile(`Exchange\s+Online\s+returned`)}},
 	})
 	require.Empty(t, f.sets)
+}
+
+// Import blocks are supported with the ID and with the identity.
+func TestUnifiedGroupSettings_importBlock(t *testing.T) {
+	t.Parallel()
+	f := newFakeExchange()
+	step := func(kind resource.ImportStateKind) resource.TestStep {
+		return resource.TestStep{
+			ResourceName: settingsName, ImportState: true, ImportStateKind: kind, ImportStateId: testGroupID,
+			ImportPlanChecks: resource.ImportPlanChecks{PreApply: []plancheck.PlanCheck{
+				plancheck.ExpectResourceAction(settingsName, plancheck.ResourceActionNoop),
+			}},
+		}
+	}
+	byIdentity := step(resource.ImportBlockWithResourceIdentity)
+	byIdentity.ImportStateId = "" // taken from the identity in the state
+	resource.UnitTest(t, resource.TestCase{
+		TerraformVersionChecks:   []tfversion.TerraformVersionCheck{tfversion.SkipBelow(tfversion.Version1_12_0)},
+		ProtoV6ProviderFactories: f.factories(t),
+		Steps: []resource.TestStep{
+			{
+				Config: settingsConfig("custom_attribute1 = \"x\"\ntimeouts = null"),
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectIdentity(settingsName, map[string]knownvalue.Check{"group_id": knownvalue.StringExact(testGroupID)}),
+				},
+			},
+			step(resource.ImportBlockWithID),
+			byIdentity,
+		},
+	})
+}
+
+func TestUnifiedGroupSettings_importInvalidIdentity(t *testing.T) {
+	t.Parallel()
+	f := newFakeExchange()
+	resource.UnitTest(t, resource.TestCase{
+		TerraformVersionChecks:   []tfversion.TerraformVersionCheck{tfversion.SkipBelow(tfversion.Version1_12_0)},
+		ProtoV6ProviderFactories: f.factories(t),
+		Steps: []resource.TestStep{{
+			Config:      settingsConfig("") + "\nimport {\n  to = " + settingsName + "\n  identity = { group_id = \"example\" }\n}",
+			ExpectError: regexp.MustCompile("Invalid import ID"),
+		}},
+	})
 }
 
 func TestUnifiedGroupSettings_importInvalidID(t *testing.T) {

@@ -8,6 +8,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/identityschema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -27,11 +28,16 @@ const (
 var (
 	_ resource.ResourceWithConfigure   = (*unifiedGroupSettingsResource)(nil)
 	_ resource.ResourceWithImportState = (*unifiedGroupSettingsResource)(nil)
+	_ resource.ResourceWithIdentity    = (*unifiedGroupSettingsResource)(nil)
 	_ resource.ResourceWithModifyPlan  = (*unifiedGroupSettingsResource)(nil)
 )
 
 type unifiedGroupSettingsResource struct {
 	updater unifiedGroupUpdater
+}
+
+type unifiedGroupIdentityModel struct {
+	GroupID types.String `tfsdk:"group_id"`
 }
 
 type unifiedGroupSettingsModel struct {
@@ -89,6 +95,18 @@ func (r *unifiedGroupSettingsResource) Schema(ctx context.Context, _ resource.Sc
 			"- Entra resets the alias of a new group shortly after its creation. If `alias` is set within the first minute, " +
 			"this resource watches the alias for up to one minute and sets it again if necessary.",
 		Attributes: attributes,
+	}
+}
+
+// IdentitySchema allows to import the resource with the identity attribute of an import block.
+func (r *unifiedGroupSettingsResource) IdentitySchema(_ context.Context, _ resource.IdentitySchemaRequest, resp *resource.IdentitySchemaResponse) {
+	resp.IdentitySchema = identityschema.Schema{
+		Attributes: map[string]identityschema.Attribute{
+			"group_id": identityschema.StringAttribute{
+				Description:       "The Entra object ID of the Microsoft 365 group.",
+				RequiredForImport: true,
+			},
+		},
 	}
 }
 
@@ -154,6 +172,7 @@ func (r *unifiedGroupSettingsResource) Create(ctx context.Context, req resource.
 	plan.ID = plan.GroupID
 	plan.fillUnknown(group)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, unifiedGroupIdentityModel{GroupID: plan.GroupID})...)
 }
 
 func (r *unifiedGroupSettingsResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -184,6 +203,7 @@ func (r *unifiedGroupSettingsResource) Read(ctx context.Context, req resource.Re
 	state.ID = state.GroupID
 	state.refresh(group)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, unifiedGroupIdentityModel{GroupID: state.GroupID})...)
 }
 
 func (r *unifiedGroupSettingsResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -232,6 +252,7 @@ func (r *unifiedGroupSettingsResource) Update(ctx context.Context, req resource.
 	plan.ID = plan.GroupID
 	plan.fillUnknown(group)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, unifiedGroupIdentityModel{GroupID: plan.GroupID})...)
 }
 
 // Delete only removes the settings from the state.
@@ -242,11 +263,17 @@ func (r *unifiedGroupSettingsResource) Delete(ctx context.Context, req resource.
 }
 
 func (r *unifiedGroupSettingsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	if !uuidPattern.MatchString(req.ID) {
+	groupID := req.ID
+	if groupID == "" {
+		var identity unifiedGroupIdentityModel
+		resp.Diagnostics.Append(req.Identity.Get(ctx, &identity)...)
+		groupID = identity.GroupID.ValueString()
+	}
+	if !uuidPattern.MatchString(groupID) {
 		resp.Diagnostics.AddError("Invalid import ID", "The import ID must be the Entra object ID of the group, in lowercase.")
 		return
 	}
-	resource.ImportStatePassthroughID(ctx, path.Root("group_id"), req, resp)
+	resource.ImportStatePassthroughWithIdentity(ctx, path.Root("group_id"), path.Root("group_id"), req, resp)
 }
 
 func addWarnings(diags *diag.Diagnostics, warnings []warning) {

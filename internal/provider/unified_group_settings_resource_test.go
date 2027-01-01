@@ -47,10 +47,18 @@ func settingsState(t *testing.T, r *unifiedGroupSettingsResource, m *unifiedGrou
 	return state
 }
 
+func settingsIdentity(t *testing.T, r *unifiedGroupSettingsResource) *tfsdk.ResourceIdentity {
+	t.Helper()
+	ctx := context.Background()
+	var s resource.IdentitySchemaResponse
+	r.IdentitySchema(ctx, resource.IdentitySchemaRequest{}, &s)
+	return &tfsdk.ResourceIdentity{Schema: s.IdentitySchema, Raw: tftypes.NewValue(s.IdentitySchema.Type().TerraformType(ctx), nil)}
+}
+
 func runCreate(t *testing.T, r *unifiedGroupSettingsResource, plan unifiedGroupSettingsModel) diag.Diagnostics {
 	t.Helper()
 	p := settingsState(t, r, &plan)
-	resp := resource.CreateResponse{State: settingsState(t, r, nil)}
+	resp := resource.CreateResponse{State: settingsState(t, r, nil), Identity: settingsIdentity(t, r)}
 	r.Create(context.Background(), resource.CreateRequest{Plan: tfsdk.Plan(p), Config: tfsdk.Config(p)}, &resp)
 	require.Equal(t, resp.Diagnostics.HasError(), resp.State.Raw.IsNull(), "only a successful creation is saved")
 	return resp.Diagnostics
@@ -59,7 +67,7 @@ func runCreate(t *testing.T, r *unifiedGroupSettingsResource, plan unifiedGroupS
 func runUpdate(t *testing.T, r *unifiedGroupSettingsResource, config, plan, state unifiedGroupSettingsModel) diag.Diagnostics {
 	t.Helper()
 	before := settingsState(t, r, &state)
-	resp := resource.UpdateResponse{State: before}
+	resp := resource.UpdateResponse{State: before, Identity: settingsIdentity(t, r)}
 	r.Update(context.Background(), resource.UpdateRequest{
 		Config: tfsdk.Config(settingsState(t, r, &config)), Plan: tfsdk.Plan(settingsState(t, r, &plan)), State: before,
 	}, &resp)
@@ -69,7 +77,7 @@ func runUpdate(t *testing.T, r *unifiedGroupSettingsResource, config, plan, stat
 func runRead(t *testing.T, r *unifiedGroupSettingsResource, state unifiedGroupSettingsModel) diag.Diagnostics {
 	t.Helper()
 	s := settingsState(t, r, &state)
-	resp := resource.ReadResponse{State: s}
+	resp := resource.ReadResponse{State: s, Identity: settingsIdentity(t, r)}
 	r.Read(context.Background(), resource.ReadRequest{State: s}, &resp)
 	return resp.Diagnostics
 }
