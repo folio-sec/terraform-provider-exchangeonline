@@ -299,16 +299,18 @@ func TestUpdater_settleAlias(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, 3, s.getCalls)
 	})
-	t.Run("warns if the reads keep failing", func(t *testing.T) {
-		s, u := newStub()
-		s.group.WhenCreatedUTC = created(-time.Hour)
-		s.gets = []error{nil, errFatal}
-		group, warnings, err := u.update(context.Background(), aliasParameters(), true)
-		require.NoError(t, err)
-		require.Equal(t, "new", group.Alias)
-		require.Len(t, warnings, 1)
-		require.Contains(t, warnings[0].detail, "boom")
-	})
+	for name, failure := range map[string]error{"failing": errFatal, "missing": errMissing} {
+		t.Run("warns if the last reads were "+name, func(t *testing.T) {
+			s, u := newStub()
+			s.group.WhenCreatedUTC = created(-time.Hour)
+			s.gets = []error{nil, failure}
+			group, warnings, err := u.update(context.Background(), aliasParameters(), true)
+			require.NoError(t, err)
+			require.Equal(t, "new", group.Alias)
+			require.Len(t, warnings, 1)
+			require.Contains(t, warnings[0].detail, failure.Error())
+		})
+	}
 	t.Run("fails if the alias cannot be set again", func(t *testing.T) {
 		s, u := newStub()
 		ctx := watch(t, s, u, 6, func(call int, g *users_and_groups.UnifiedGroupResponse) {

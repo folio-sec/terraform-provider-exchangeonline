@@ -136,4 +136,4 @@ takes precedence over certificates and secrets in environment variables.
 - `oidc_token` (String, Sensitive) The ID token used for OpenID Connect. Can also be set with `ENTRA_OIDC_TOKEN`.
 - `tenant_id` (String) The ID of the Entra tenant. Domain names are not supported. Can also be set with `ENTRA_TENANT_ID`.
 - `use_cli` (Boolean) Whether to fall back to the Azure CLI when no other credential is configured. Can also be set with `ENTRA_USE_CLI`. Defaults to `true`.
-- `use_oidc` (Boolean) Whether to authenticate with OpenID Connect. Can also be set with `ENTRA_USE_OIDC`. Defaults to `false`.
+- `use_oidc` (Boolean) Whether to authenticate with OpenID Connect. Can also be set with `ENTRA_USE_OIDC`. Defaults to `true` if `oidc_token`, `oidc_request_url` or `oidc_request_token` is configured, otherwise to `false`.

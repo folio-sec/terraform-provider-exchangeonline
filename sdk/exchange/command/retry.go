@@ -76,11 +76,15 @@ func shouldRetry(err error, idempotent bool) bool {
 }
 
 // backoff limits the delay of the library, which accepts any Retry-After. A very
-// large value overflows there and becomes negative.
+// large value overflows there and becomes negative. Zero would use up all
+// attempts at once, so the normal delay is used instead.
 func backoff(minDelay, maxDelay time.Duration, attempt int, resp *http.Response) time.Duration {
 	delay := retryablehttp.DefaultBackoff(minDelay, maxDelay, attempt, resp)
 	if delay < 0 {
 		return maxDelay
+	}
+	if delay == 0 {
+		return retryablehttp.DefaultBackoff(minDelay, maxDelay, attempt, nil)
 	}
 	return min(delay, maxDelay)
 }
@@ -95,6 +99,8 @@ func (c *Client) doWithRetry(request *http.Request, idempotent bool) ([]byte, er
 
 	var body []byte
 	var last error
+	// The library closes idle connections after an error, also after an expected one
+	// such as 404. That only costs a new connection.
 	client := &retryablehttp.Client{
 		HTTPClient:   c.httpClient,
 		RetryMax:     maxRetries,

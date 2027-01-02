@@ -78,7 +78,7 @@ func (p *exchangeOnlineProvider) Schema(_ context.Context, _ provider.SchemaRequ
 				Sensitive:           true,
 			},
 			"use_oidc": schema.BoolAttribute{
-				MarkdownDescription: "Whether to authenticate with OpenID Connect. Can also be set with `ENTRA_USE_OIDC`. Defaults to `false`.",
+				MarkdownDescription: "Whether to authenticate with OpenID Connect. Can also be set with `ENTRA_USE_OIDC`. Defaults to `true` if `oidc_token`, `oidc_request_url` or `oidc_request_token` is configured, otherwise to `false`.",
 				Optional:            true,
 			},
 			"oidc_token": schema.StringAttribute{

@@ -27,14 +27,22 @@ func (r configReader) str(v types.String, name string, envs ...string) string {
 		return ""
 	}
 	if v.ValueString() != "" {
-		return v.ValueString()
+		return r.notBlank(v.ValueString(), name, name)
 	}
 	for _, env := range envs {
 		if s := r.getenv(env); s != "" {
-			return s
+			return r.notBlank(s, name, env)
 		}
 	}
 	return ""
+}
+
+// notBlank rejects white space. The Azure SDK would skip the credential and use the next method.
+func (r configReader) notBlank(value, name, source string) string {
+	if strings.TrimSpace(value) == "" {
+		r.diags.AddAttributeError(path.Root(name), "Invalid provider configuration", source+" contains only white space.")
+	}
+	return value
 }
 
 func (r configReader) boolean(v types.Bool, name, env string, fallback bool) bool {
@@ -62,6 +70,15 @@ func (r configReader) addUnknown(name string) {
 		"The value of "+name+" must be known when the provider is configured.")
 }
 
+// onlyOIDCInEnvironment makes a token enable OIDC, as in the provider block. Otherwise
+// it would be ignored and the Azure CLI used. The variables that GitHub sets do
+// not count, because the job can need them for another purpose.
+func onlyOIDCInEnvironment(getenv func(string) string) bool {
+	static := getenv("ENTRA_CLIENT_SECRET") + getenv("ENTRA_CLIENT_CERTIFICATE") + getenv("ENTRA_CLIENT_CERTIFICATE_PATH")
+	token := getenv("ENTRA_OIDC_TOKEN") + getenv("ENTRA_OIDC_REQUEST_URL") + getenv("ENTRA_OIDC_REQUEST_TOKEN")
+	return static == "" && token != ""
+}
+
 func (m providerModel) credentials(getenv func(string) string, diags *diag.Diagnostics) auth.Credentials {
 	r := configReader{getenv: getenv, diags: diags}
 
@@ -70,7 +87,7 @@ func (m providerModel) credentials(getenv func(string) string, diags *diag.Diagn
 	// An empty string, for example from a variable with an empty default, counts as not configured.
 	configured := func(v types.String) bool { return v.IsUnknown() || v.ValueString() != "" }
 	oidcDisabled := !m.UseOIDC.IsNull() && !m.UseOIDC.IsUnknown() && !m.UseOIDC.ValueBool()
-	oidcConfigured := m.UseOIDC.ValueBool() || configured(m.OIDCToken) && !oidcDisabled
+	oidcConfigured := m.UseOIDC.ValueBool() || (configured(m.OIDCToken) || configured(m.OIDCRequestURL) || configured(m.OIDCRequestToken)) && !oidcDisabled
 	explicit := configured(m.ClientSecret) || configured(m.ClientCertificate) || configured(m.ClientCertificatePath) ||
 		oidcConfigured
 	credential := func(v types.String, name, env string) string {
@@ -82,7 +99,7 @@ func (m providerModel) credentials(getenv func(string) string, diags *diag.Diagn
 
 	useOIDC := oidcConfigured
 	if !explicit || m.UseOIDC.IsUnknown() {
-		useOIDC = r.boolean(m.UseOIDC, "use_oidc", "ENTRA_USE_OIDC", false)
+		useOIDC = r.boolean(m.UseOIDC, "use_oidc", "ENTRA_USE_OIDC", onlyOIDCInEnvironment(getenv))
 	}
 	credentials := auth.Credentials{
 		Environment:               *environments.AzurePublic(),

@@ -68,7 +68,7 @@ Name test objects with a recognizable prefix and delete them afterwards, includi
 - Settings are Optional and Computed without defaults. What is not configured is not sent and not changed.
 - After apply, keep planned values and fill only unknown ones from the response. Terraform rejects anything else; drift shows up in the next refresh.
 - Plan unknown for values that Exchange may change as a side effect. If sending the current value prevents the side effect, send it instead.
-- Keep the configured notation if the remote value means the same (`1 GB` and `1024MB`).
+- Keep the notation of the state if the remote or a newly configured value means the same (`1 GB` and `1024MB`).
 - Reject values that Exchange would rewrite. They could never be confirmed.
 - Destroying a settings resource changes nothing.
 

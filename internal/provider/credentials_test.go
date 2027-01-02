@@ -215,6 +215,53 @@ func TestProviderCredentials_incomplete(t *testing.T) {
 	}
 }
 
+func TestProviderCredentials_tokenEnablesOIDC(t *testing.T) {
+	str := types.StringValue
+	for name, tt := range map[string]struct {
+		env    map[string]string
+		config providerModel
+		want   bool
+	}{
+		"token":                      {map[string]string{"ENTRA_OIDC_TOKEN": "t"}, providerModel{}, true},
+		"request":                    {map[string]string{"ENTRA_OIDC_REQUEST_URL": "https://example.com", "ENTRA_OIDC_REQUEST_TOKEN": "t"}, providerModel{}, true},
+		"configured request":         {nil, providerModel{OIDCRequestURL: str("https://example.com"), OIDCRequestToken: str("t")}, true},
+		"disabled":                   {map[string]string{"ENTRA_OIDC_TOKEN": "t", "ENTRA_USE_OIDC": "false"}, providerModel{}, false},
+		"disabled in the block":      {map[string]string{"ENTRA_OIDC_TOKEN": "t"}, providerModel{UseOIDC: types.BoolValue(false)}, false},
+		"secret":                     {map[string]string{"ENTRA_OIDC_TOKEN": "t", "ENTRA_CLIENT_SECRET": "s"}, providerModel{}, false},
+		"only variables from GitHub": {nil, providerModel{}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tt.config.TenantID = str(testTenantID)
+			var diags diag.Diagnostics
+			c := tt.config.credentials(complete(tt.env), &diags)
+			require.False(t, diags.HasError(), diags)
+			require.Equal(t, tt.want, c.EnableAuthenticationUsingOIDC)
+		})
+	}
+}
+
+func TestProviderCredentials_blank(t *testing.T) {
+	str := types.StringValue
+	for name, tt := range map[string]struct {
+		env    map[string]string
+		config providerModel
+		source string
+	}{
+		"secret":      {nil, providerModel{ClientSecret: str(" \n")}, "client_secret"},
+		"client":      {nil, providerModel{ClientID: str(" "), ClientSecret: str("s")}, "client_id"},
+		"certificate": {nil, providerModel{ClientCertificate: str("\n")}, "client_certificate"},
+		"environment": {map[string]string{"ENTRA_CLIENT_SECRET": "\n"}, providerModel{}, "ENTRA_CLIENT_SECRET"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tt.config.TenantID = str(testTenantID)
+			var diags diag.Diagnostics
+			tt.config.credentials(complete(tt.env), &diags)
+			require.Len(t, diags.Errors(), 1)
+			require.Equal(t, tt.source+" contains only white space.", diags.Errors()[0].Detail())
+		})
+	}
+}
+
 // The names are part of the documentation, and a wrong one would only be noticed by users.
 func TestProviderCredentials_environmentNames(t *testing.T) {
 	for name, field := range map[string]func(auth.Credentials) any{

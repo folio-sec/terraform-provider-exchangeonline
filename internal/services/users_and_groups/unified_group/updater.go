@@ -189,7 +189,7 @@ func (u *updater) settleAlias(ctx context.Context, group *users_and_groups.Unifi
 			}
 		}
 	}
-	if readErr != nil && !command.IsNotFound(readErr) {
+	if readErr != nil {
 		warnings = append(warnings, warning{"The alias of the new group could not be watched",
 			"Run a plan later to check that the alias was not reset. The last error was: " + readErr.Error()})
 	}
