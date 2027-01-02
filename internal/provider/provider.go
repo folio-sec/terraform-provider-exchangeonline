@@ -93,7 +93,7 @@ func (p *exchangeOnlineProvider) Schema(_ context.Context, _ provider.SchemaRequ
 				Sensitive:           true,
 			},
 			"oidc_request_url": schema.StringAttribute{
-				MarkdownDescription: "The URL from which to request an ID token. Can also be set with `ENTRA_OIDC_REQUEST_URL` or `ACTIONS_ID_TOKEN_REQUEST_URL`.",
+				MarkdownDescription: "The HTTPS URL from which to request an ID token. Can also be set with `ENTRA_OIDC_REQUEST_URL` or `ACTIONS_ID_TOKEN_REQUEST_URL`.",
 				Optional:            true,
 			},
 			"oidc_request_token": schema.StringAttribute{

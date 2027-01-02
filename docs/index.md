@@ -104,7 +104,7 @@ takes precedence over certificates and secrets in environment variables.
 - `client_id` (String) The client ID of the service principal. Can also be set with `ENTRA_CLIENT_ID`.
 - `client_secret` (String, Sensitive) The client secret of the service principal. Can also be set with `ENTRA_CLIENT_SECRET`.
 - `oidc_request_token` (String, Sensitive) The bearer token for the ID token request. Can also be set with `ENTRA_OIDC_REQUEST_TOKEN` or `ACTIONS_ID_TOKEN_REQUEST_TOKEN`.
-- `oidc_request_url` (String) The URL from which to request an ID token. Can also be set with `ENTRA_OIDC_REQUEST_URL` or `ACTIONS_ID_TOKEN_REQUEST_URL`.
+- `oidc_request_url` (String) The HTTPS URL from which to request an ID token. Can also be set with `ENTRA_OIDC_REQUEST_URL` or `ACTIONS_ID_TOKEN_REQUEST_URL`.
 - `oidc_token` (String, Sensitive) The ID token used for OpenID Connect. Can also be set with `ENTRA_OIDC_TOKEN`.
 - `tenant_id` (String) The ID of the Entra tenant. Domain names are not supported. Can also be set with `ENTRA_TENANT_ID`.
 - `use_cli` (Boolean) Whether to fall back to the Azure CLI when no other credential is configured. Can also be set with `ENTRA_USE_CLI`. Defaults to `true`.

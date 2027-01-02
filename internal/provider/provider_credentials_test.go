@@ -76,14 +76,14 @@ func TestProviderCredentials(t *testing.T) {
 
 // The Azure SDK prefers certificates and secrets, so they have to be disabled for OIDC.
 func TestProviderCredentials_oidcInEnvironment(t *testing.T) {
-	env := map[string]string{"ENTRA_TENANT_ID": testTenantID, "ENTRA_CLIENT_SECRET": "s", "ENTRA_USE_OIDC": "true", "ACTIONS_ID_TOKEN_REQUEST_URL": "u"}
+	env := map[string]string{"ENTRA_TENANT_ID": testTenantID, "ENTRA_CLIENT_SECRET": "s", "ENTRA_USE_OIDC": "true", "ACTIONS_ID_TOKEN_REQUEST_URL": "https://example.com/token?a=b"}
 	var diags diag.Diagnostics
 	c := providerModel{}.credentials(func(key string) string { return env[key] }, &diags)
 	require.False(t, diags.HasError())
 	require.True(t, c.EnableAuthenticationUsingOIDC)
 	require.False(t, c.EnableAuthenticatingUsingClientSecret)
 	require.False(t, c.EnableAuthenticatingUsingClientCertificate)
-	require.Equal(t, "u", c.OIDCTokenRequestURL)
+	require.Equal(t, "https://example.com/token?a=b", c.OIDCTokenRequestURL)
 
 	// A certificate that is not used must not cause an error.
 	env["ENTRA_CLIENT_CERTIFICATE"] = "?"
@@ -93,6 +93,40 @@ func TestProviderCredentials_oidcInEnvironment(t *testing.T) {
 	c = providerModel{ClientSecret: types.StringValue("s")}.credentials(func(key string) string { return env[key] }, &diags)
 	require.True(t, c.EnableAuthenticatingUsingClientSecret)
 	require.False(t, c.EnableAuthenticationUsingOIDC)
+}
+
+func TestProviderCredentials_oidcRequestURL(t *testing.T) {
+	str, useOIDC := types.StringValue, types.BoolValue(true)
+	const insecure = "http://example.com/token"
+	for name, tt := range map[string]struct {
+		env    string
+		config providerModel
+		valid  bool
+	}{
+		"HTTPS":                        {"", providerModel{UseOIDC: useOIDC, OIDCRequestURL: str("HTTPS://example.com/token")}, true},
+		"HTTP":                         {"", providerModel{UseOIDC: useOIDC, OIDCRequestURL: str(insecure)}, false},
+		"HTTP in the environment":      {insecure, providerModel{UseOIDC: useOIDC}, false},
+		"no scheme":                    {"", providerModel{UseOIDC: useOIDC, OIDCRequestURL: str("example.com/token")}, false},
+		"no host":                      {"", providerModel{UseOIDC: useOIDC, OIDCRequestURL: str("https:///token")}, false},
+		"not a URL":                    {"", providerModel{UseOIDC: useOIDC, OIDCRequestURL: str("https://%")}, false},
+		"not used because of a token":  {insecure, providerModel{OIDCToken: str("t")}, true},
+		"not used because of a secret": {insecure, providerModel{ClientSecret: str("s")}, true},
+		"not configured":               {"", providerModel{UseOIDC: useOIDC}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tt.config.TenantID = str(testTenantID)
+			var diags diag.Diagnostics
+			tt.config.credentials(func(key string) string {
+				return map[string]string{"ACTIONS_ID_TOKEN_REQUEST_URL": tt.env}[key]
+			}, &diags)
+			if tt.valid {
+				require.False(t, diags.HasError(), diags)
+				return
+			}
+			require.Len(t, diags.Errors(), 1)
+			require.Contains(t, diags.Errors()[0].Detail(), "must be an HTTPS URL")
+		})
+	}
 }
 
 func TestProviderCredentials_methods(t *testing.T) {

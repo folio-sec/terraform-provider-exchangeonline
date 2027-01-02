@@ -2,6 +2,7 @@ package provider
 
 import (
 	"encoding/base64"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -93,6 +94,14 @@ func (m providerModel) credentials(getenv func(string) string, diags *diag.Diagn
 			diags.AddAttributeError(path.Root("client_certificate"), "Invalid provider configuration", "client_certificate must be base64-encoded: "+err.Error())
 		}
 		credentials.ClientCertificateData = data
+	}
+
+	// The request carries a bearer token, for which RFC 6750 requires TLS. The Azure SDK does not check it.
+	// With an ID token, no request is made.
+	if useOIDC && credentials.OIDCAssertionToken == "" && credentials.OIDCTokenRequestURL != "" {
+		if u, err := url.Parse(credentials.OIDCTokenRequestURL); err != nil || u.Scheme != "https" || u.Host == "" {
+			diags.AddAttributeError(path.Root("oidc_request_url"), "Invalid provider configuration", "The OIDC request URL must be an HTTPS URL.")
+		}
 	}
 
 	if diags.HasError() {
