@@ -71,7 +71,7 @@ resource "exchangeonline_unified_group_settings" "example" {
 
 ### Optional
 
-- `alias` (String) The Exchange alias. Changing it does not change `primary_smtp_address`.
+- `alias` (String) The Exchange alias. Changing it does not change `primary_smtp_address`, unless an email address policy derives the address from the alias.
 - `always_subscribe_members_to_calendar_events` (Boolean) Whether new members are subscribed to calendar events.
 - `auto_subscribe_new_members` (Boolean) Whether new members are subscribed to conversations and calendar events.
 - `calendar_member_read_only` (Boolean) Whether members have read-only access to the group calendar.

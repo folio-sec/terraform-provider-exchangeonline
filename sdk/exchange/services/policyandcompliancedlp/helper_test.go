@@ -15,8 +15,9 @@ var complianceClient *exchange.Client
 func setup(t *testing.T) {
 	t.Log("Start setup()")
 
-	if os.Getenv("ENTRA_TENANT_ID") == "" {
-		t.Skip("ENTRA_TENANT_ID is not set, skipping the integration test")
+	// The credentials are not enough, because they can be set for using the provider.
+	if os.Getenv("EXCHANGE_INTEGRATION_TEST") != "true" {
+		t.Skip("EXCHANGE_INTEGRATION_TEST is not true, skipping the test that changes a real tenant")
 	}
 
 	azurePublic := environments.AzurePublic()

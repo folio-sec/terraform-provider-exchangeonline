@@ -20,7 +20,7 @@ func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { retu
 
 func TestComplianceEndpointManager(t *testing.T) {
 	calls := 0
-	location, failure := "", errors.New("connection reset")
+	status, location, failure := http.StatusFound, "", errors.New("connection reset")
 	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		calls++
 		if failure != nil {
@@ -28,7 +28,7 @@ func TestComplianceEndpointManager(t *testing.T) {
 		}
 		require.Equal(t, "https://ps.compliance.example.com/adminapi/v1.0/tenant", r.URL.String())
 		require.Equal(t, "Bearer token", r.Header.Get("Authorization"))
-		return &http.Response{StatusCode: 302, Header: http.Header{"Location": {location}}, Body: io.NopCloser(strings.NewReader("body"))}, nil
+		return &http.Response{StatusCode: status, Header: http.Header{"Location": {location}}, Body: io.NopCloser(strings.NewReader("body"))}, nil
 	})}
 	manager, err := endpoint.NewComplianceEndpointManager("tenant", "anchor",
 		environments.NewApiEndpoint("Compliance", "https://ps.compliance.example.com", nil), endpoint.WithHttpClient(client))
@@ -41,6 +41,14 @@ func TestComplianceEndpointManager(t *testing.T) {
 	failure = nil
 	_, err = manager.GetApiEndpoint(context.Background(), "token")
 	require.ErrorContains(t, err, "invalid location header")
+	for _, location = range []string{"https://login.example.com", "https://ps.compliance.example.com", "https://evilps.compliance.example.com", "https://a.ps.compliance.example.com.evil.example"} {
+		_, err = manager.GetApiEndpoint(context.Background(), "token")
+		require.ErrorContains(t, err, "invalid location header", location)
+	}
+	status, location = http.StatusOK, "https://jpn01b.ps.compliance.example.com"
+	_, err = manager.GetApiEndpoint(context.Background(), "token")
+	require.ErrorContains(t, err, "invalid location header")
+	status = http.StatusFound
 
 	location = "https://jpn01b.ps.compliance.example.com/adminapi/v1.0/tenant"
 	for range 2 {
@@ -48,6 +56,6 @@ func TestComplianceEndpointManager(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, "https://jpn01b.ps.compliance.example.com", got)
 	}
-	require.Equal(t, 3, calls)
+	require.Equal(t, 8, calls)
 	require.Nil(t, client.CheckRedirect)
 }

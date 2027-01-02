@@ -143,6 +143,8 @@ func (r *settingsResource) Create(ctx context.Context, req resource.CreateReques
 	defer cancel()
 
 	groupID := plan.GroupID.ValueString()
+	// The whole timeout is used, unlike in the data source: a group that appears late
+	// is more likely here than a wrong ID, and the user would have to apply again.
 	group, err := r.updater.waitForGroup(ctx, groupID, timeout)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to find the Microsoft 365 group in Exchange Online",

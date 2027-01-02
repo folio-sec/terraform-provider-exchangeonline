@@ -153,6 +153,7 @@ func (u *updater) settleAlias(ctx context.Context, group *users_and_groups.Unifi
 	var warnings []warning
 	deadline := time.Now().Add(remainingSettleTime(group, time.Now(), u.timing.aliasSettlePeriod))
 
+	var readErr error
 	for time.Now().Before(deadline) {
 		err := poll.Wait(ctx, u.timing.pollInterval)
 		if err == nil {
@@ -161,6 +162,7 @@ func (u *updater) settleAlias(ctx context.Context, group *users_and_groups.Unifi
 			if err == nil {
 				group = current
 			}
+			readErr = err
 		}
 		switch {
 		case err != nil && ctx.Err() != nil:
@@ -168,10 +170,8 @@ func (u *updater) settleAlias(ctx context.Context, group *users_and_groups.Unifi
 			// be missing in the state, although probably nothing is wrong.
 			return group, append(warnings, warning{"The alias of the new group was not watched long enough",
 				"The timeout ended before it was certain that the alias is not reset. Run a plan later to check it, or use a longer timeout."}), nil
-		case command.IsNotFound(err):
-			continue
 		case err != nil:
-			return nil, warnings, err
+			continue // for the same reason; the group can also be missing on some servers
 		case group.Alias != *parameters.Alias:
 			tflog.Info(ctx, "the alias was reset after the group was created, setting it again")
 			var more []warning
@@ -188,6 +188,10 @@ func (u *updater) settleAlias(ctx context.Context, group *users_and_groups.Unifi
 				return nil, warnings, err
 			}
 		}
+	}
+	if readErr != nil && !command.IsNotFound(readErr) {
+		warnings = append(warnings, warning{"The alias of the new group could not be watched",
+			"Run a plan later to check that the alias was not reset. The last error was: " + readErr.Error()})
 	}
 	return group, warnings, nil
 }

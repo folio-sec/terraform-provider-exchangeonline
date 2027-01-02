@@ -68,7 +68,8 @@ func (c *ComplianceEndpointManager) GetApiEndpoint(ctx context.Context, token st
 	defer func() { _ = response.Body.Close() }()
 
 	location, err := url.Parse(response.Header.Get("Location"))
-	if err != nil || location.Hostname() == "" {
+	// The token is sent to the result, so a redirect to another service, such as a sign-in page, must not be used.
+	if err != nil || response.StatusCode < 300 || response.StatusCode > 399 || !strings.HasSuffix(location.Hostname(), "."+baseURL.Hostname()) {
 		responseBody, _ := io.ReadAll(response.Body)
 		return "", fmt.Errorf("invalid location header %q, status code: %d, body: %s", response.Header.Get("Location"), response.StatusCode, responseBody)
 	}

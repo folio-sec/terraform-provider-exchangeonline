@@ -24,9 +24,9 @@
   customManagers: [
     {
       customType: "regex",
-      managerFilePatterns: ["/^Makefile$/"],
+      managerFilePatterns: ["/^Makefile$/", "/^\\.github/workflows/.+\\.yml$/"],
       matchStrings: [
-        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n\\S+ := (?<currentValue>\\S+)",
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: extractVersion=(?<extractVersion>\\S+))?\\n\\s*[^\\s:]+(?: :=|:) (?<currentValue>\\S+)",
       ],
     },
   ],

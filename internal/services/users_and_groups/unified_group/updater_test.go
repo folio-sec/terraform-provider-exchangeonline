@@ -290,10 +290,33 @@ func TestUpdater_settleAlias(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, 3, s.getCalls)
 	})
-	t.Run("fails for other errors", func(t *testing.T) {
+	// The settings are already applied, so an error would only lose the resource.
+	t.Run("continues after a failed read", func(t *testing.T) {
 		s, u := newStub()
 		ctx := watch(t, s, u, 3, nil)
+		s.gets = []error{nil, errFatal, nil}
+		_, _, err := u.update(ctx, aliasParameters(), true)
+		require.NoError(t, err)
+		require.Equal(t, 3, s.getCalls)
+	})
+	t.Run("warns if the reads keep failing", func(t *testing.T) {
+		s, u := newStub()
+		s.group.WhenCreatedUTC = created(-time.Hour)
 		s.gets = []error{nil, errFatal}
+		group, warnings, err := u.update(context.Background(), aliasParameters(), true)
+		require.NoError(t, err)
+		require.Equal(t, "new", group.Alias)
+		require.Len(t, warnings, 1)
+		require.Contains(t, warnings[0].detail, "boom")
+	})
+	t.Run("fails if the alias cannot be set again", func(t *testing.T) {
+		s, u := newStub()
+		ctx := watch(t, s, u, 6, func(call int, g *users_and_groups.UnifiedGroupResponse) {
+			if call == 2 {
+				g.Alias = "old"
+			}
+		})
+		s.updates = []error{nil, errFatal}
 		_, _, err := u.update(ctx, aliasParameters(), true)
 		require.ErrorIs(t, err, errFatal)
 	})

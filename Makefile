@@ -3,10 +3,12 @@ TESTARGS ?=
 
 # renovate: datasource=github-releases depName=golangci/golangci-lint
 GOLANGCI_LINT_VERSION := v2.16.0
+# renovate: datasource=golang-version depName=go
+GOLANGCI_LINT_GO_VERSION := 1.26.4
 
 # The same version for everyone, because the rules and the formatting differ between versions.
-# GOTOOLCHAIN allows it to be built with a newer Go version than the provider.
-GOLANGCI_LINT := GOTOOLCHAIN=auto go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+# The Go version is fixed as well: gofmt and vet are taken from it.
+GOLANGCI_LINT := GOTOOLCHAIN=go$(GOLANGCI_LINT_GO_VERSION) go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 
 .PHONY: build check fmt generate lint test
 

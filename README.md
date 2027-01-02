@@ -25,8 +25,6 @@ make check # format, lint, generate docs/, build and test
 
 ## Contribution
 
-See also [CONTRIBUTING.md](CONTRIBUTING.md).
-
 ### DCO Sign-Off Methods
 
 The sign-off is a simple line at the end of the explanation for the patch, which certifies that you wrote it or otherwise have the right to pass it on as an open-source patch.

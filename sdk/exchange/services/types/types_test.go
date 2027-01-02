@@ -27,5 +27,7 @@ func TestExchangeByteArray(t *testing.T) {
 	var v types.ExchangeByteArray
 	require.NoError(t, json.Unmarshal([]byte(`[0,255]`), &v))
 	require.Equal(t, []byte{0, 255}, v.Data)
-	require.Error(t, json.Unmarshal([]byte(`"AP8="`), &v))
+	for _, invalid := range []string{`"AP8="`, `[256]`, `[-1]`, `[1.5]`} {
+		require.Error(t, json.Unmarshal([]byte(invalid), &v), invalid)
+	}
 }

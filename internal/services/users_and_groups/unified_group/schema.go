@@ -40,7 +40,7 @@ func stringSettings() map[string]stringSetting {
 	size := []validator.String{stringvalidator.RegexMatches(sizePattern, "must be a whole number followed by B, KB, MB or GB, or unlimited")}
 	settings := map[string]stringSetting{
 		"alias": {
-			description: "The Exchange alias. Changing it does not change `primary_smtp_address`.",
+			description: "The Exchange alias. Changing it does not change `primary_smtp_address`, unless an email address policy derives the address from the alias.",
 			validators:  []validator.String{stringvalidator.LengthBetween(1, 64)},
 		},
 		"primary_smtp_address": {

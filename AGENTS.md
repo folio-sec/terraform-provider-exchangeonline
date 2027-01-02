@@ -90,7 +90,7 @@ Name test objects with a recognizable prefix and delete them afterwards, includi
 
 ## Tests
 
-- CI must not depend on a tenant. There are no acceptance tests. The SDK integration tests are skipped without `ENTRA_*` and are run manually.
+- CI must not depend on a tenant. There are no acceptance tests. The SDK integration tests create and delete objects in a real tenant. They only run with `EXCHANGE_INTEGRATION_TEST=true` and are started manually, never by an agent unless it was asked to.
 - Test pure functions and the updater directly, and the lifecycle through Terraform with `testutil.Factories` and a fake service (`fake_test.go`).
 - The fake uses literal responses of the real service, never the code under test.
 - Cover: drift, changes during apply, unknown values, 404 after creation, timeouts, warnings, import, a deleted object, and that only changed settings are sent.
