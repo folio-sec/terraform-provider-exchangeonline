@@ -76,7 +76,35 @@ provider "exchangeonline" {
 ```
 
 The application needs a [federated credential](https://learn.microsoft.com/en-us/entra/workload-id/workload-identity-federation-create-trust).
-GitHub Actions jobs need the permission `id-token: write`. Elsewhere, set `oidc_token`.
+Outside of GitHub Actions, set `oidc_token`.
+
+#### GitHub Actions
+
+The job needs the permission `id-token: write`. The subject of the federated credential has to match the branch, environment or event of the workflow.
+
+```yaml
+on:
+  push:
+    branches: [main]
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ENTRA_TENANT_ID: 00000000-0000-0000-0000-000000000000
+      ENTRA_CLIENT_ID: 00000000-0000-0000-0000-000000000000
+      ENTRA_USE_OIDC: "true"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+      - run: terraform init
+      - run: terraform apply -auto-approve
+```
+
+With these variables, the provider block can be empty.
 
 ### Azure CLI
 
