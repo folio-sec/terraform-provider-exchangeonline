@@ -21,5 +21,13 @@
     labels: ["security"],
   },
   packageRules: [],
-  customManagers: [],
+  customManagers: [
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^Makefile$/"],
+      matchStrings: [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n\\S+ := (?<currentValue>\\S+)",
+      ],
+    },
+  ],
 }

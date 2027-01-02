@@ -15,9 +15,7 @@ See [docs](docs/index.md) for authentication and usage.
 ## Development
 
 ```sh
-make build
-make test
-make generate # updates docs/
+make check # format, lint, generate docs/, build and test
 ```
 
 ## Requirements

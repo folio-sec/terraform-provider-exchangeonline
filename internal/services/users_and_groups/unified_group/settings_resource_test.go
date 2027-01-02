@@ -79,6 +79,9 @@ func runRead(t *testing.T, r *settingsResource, state settingsResourceModel) dia
 	s := settingsState(t, r, &state)
 	resp := resource.ReadResponse{State: s, Identity: settingsIdentity(t, r)}
 	r.Read(context.Background(), resource.ReadRequest{State: s}, &resp)
+	if !resp.Diagnostics.HasError() && !resp.State.Raw.IsNull() {
+		require.False(t, resp.Identity.Raw.IsNull(), "a resource from an older version gets its identity when it is read")
+	}
 	return resp.Diagnostics
 }
 

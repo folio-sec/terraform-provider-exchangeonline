@@ -84,8 +84,8 @@ Name test objects with a recognizable prefix and delete them afterwards, includi
 **SDK**
 
 - Optional parameters are pointers with `omitempty`. A null is not "unchanged": `MaxSendSize: null` sets 0 bytes.
-- Retry `Get-` and `Set-` on transient errors, everything else only on 429. A repeated `New-` could create a second object.
-- Fail if a result has more than one page.
+- Retries are done by `go-retryablehttp`, only the policy is our own: retry `Get-` and `Set-` on transient errors, everything else only on 429. A repeated `New-` could create a second object.
+- Use `command.Invoke`, which fails if a result has more than one page. Only `UnifiedGroupManager` uses it so far. Change the other managers before a resource uses them, and return an `APIError` for a missing object, so that `command.IsNotFound` works.
 - The tenant ID has to be a UUID, see `anchorMailbox`.
 
 ## Tests

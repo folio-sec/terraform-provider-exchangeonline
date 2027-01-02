@@ -184,7 +184,36 @@ func TestSettings_validation(t *testing.T) {
 			Steps:                    []resource.TestStep{{Config: settingsConfig(attribute), ExpectError: regexp.MustCompile(message)}},
 		})
 	}
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: factories,
+		Steps: []resource.TestStep{{
+			Config:      `resource "exchangeonline_unified_group_settings" "test" { group_id = "11111111-2222-3333-4444-55555555555A" }`,
+			ExpectError: regexp.MustCompile("must be a lowercase UUID"),
+		}},
+	})
 	require.Empty(t, f.sets)
+}
+
+// An update would only send the differences to the settings of the old group.
+func TestSettings_changedGroup(t *testing.T) {
+	t.Parallel()
+	f := newFakeExchange()
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: f.factories(t),
+		Steps: []resource.TestStep{
+			{Config: settingsConfig(`custom_attribute1 = "x"`)},
+			{
+				Config: `resource "exchangeonline_unified_group_settings" "test" {
+					group_id = "99999999-2222-3333-4444-555555555555"
+					timeouts = { create = "50ms" }
+				}`,
+				ExpectError: regexp.MustCompile("Unable to find the Microsoft 365 group"), // the fake has only one group
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction(settingsName, plancheck.ResourceActionReplace),
+				}},
+			},
+		},
+	})
 }
 
 func TestDataSource(t *testing.T) {
@@ -204,6 +233,8 @@ func TestDataSource(t *testing.T) {
 				resource.TestCheckResourceAttr(name, "group_id", testGroupID),
 				resource.TestCheckResourceAttr(name, "alias", "example"),
 				resource.TestCheckResourceAttr(name, "display_name", "Display name"),
+				resource.TestCheckResourceAttr(name, "access_type", "Private"),
+				resource.TestCheckResourceAttr(name, "notes", "Notes"),
 				resource.TestCheckResourceAttr(name, "email_addresses.#", "1"),
 				resource.TestCheckResourceAttr(name, "max_receive_size", "36MB"),
 			),

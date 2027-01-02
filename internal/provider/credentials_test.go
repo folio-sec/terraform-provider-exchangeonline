@@ -1,14 +1,31 @@
 package provider
 
 import (
+	"encoding/base64"
+	"fmt"
 	"testing"
 
+	"github.com/hashicorp/go-azure-sdk/sdk/auth"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/stretchr/testify/require"
 )
 
 const testTenantID = "00000000-0000-0000-0000-00000000000a"
+
+// complete adds what the credentials of a service principal need in addition.
+func complete(env map[string]string) func(string) string {
+	return func(key string) string {
+		if value, ok := env[key]; ok {
+			return value
+		}
+		return map[string]string{
+			"ENTRA_CLIENT_ID":                "client",
+			"ACTIONS_ID_TOKEN_REQUEST_URL":   "https://example.com/default",
+			"ACTIONS_ID_TOKEN_REQUEST_TOKEN": "request-token",
+		}[key]
+	}
+}
 
 func TestProviderCredentials(t *testing.T) {
 	str := types.StringValue
@@ -61,7 +78,7 @@ func TestProviderCredentials(t *testing.T) {
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
 			var diags diag.Diagnostics
-			c := tt.config.credentials(func(key string) string { return tt.env[key] }, &diags)
+			c := tt.config.credentials(complete(tt.env), &diags)
 			if tt.err != "" {
 				require.True(t, diags.HasError())
 				require.Contains(t, diags.Errors()[0].Detail(), tt.err)
@@ -78,7 +95,7 @@ func TestProviderCredentials(t *testing.T) {
 func TestProviderCredentials_oidcInEnvironment(t *testing.T) {
 	env := map[string]string{"ENTRA_TENANT_ID": testTenantID, "ENTRA_CLIENT_SECRET": "s", "ENTRA_USE_OIDC": "true", "ACTIONS_ID_TOKEN_REQUEST_URL": "https://example.com/token?a=b"}
 	var diags diag.Diagnostics
-	c := providerModel{}.credentials(func(key string) string { return env[key] }, &diags)
+	c := providerModel{}.credentials(complete(env), &diags)
 	require.False(t, diags.HasError())
 	require.True(t, c.EnableAuthenticationUsingOIDC)
 	require.False(t, c.EnableAuthenticatingUsingClientSecret)
@@ -87,10 +104,10 @@ func TestProviderCredentials_oidcInEnvironment(t *testing.T) {
 
 	// A certificate that is not used must not cause an error.
 	env["ENTRA_CLIENT_CERTIFICATE"] = "?"
-	providerModel{}.credentials(func(key string) string { return env[key] }, &diags)
+	providerModel{}.credentials(complete(env), &diags)
 	require.False(t, diags.HasError(), diags)
 
-	c = providerModel{ClientSecret: types.StringValue("s")}.credentials(func(key string) string { return env[key] }, &diags)
+	c = providerModel{ClientSecret: types.StringValue("s")}.credentials(complete(env), &diags)
 	require.True(t, c.EnableAuthenticatingUsingClientSecret)
 	require.False(t, c.EnableAuthenticationUsingOIDC)
 }
@@ -111,14 +128,11 @@ func TestProviderCredentials_oidcRequestURL(t *testing.T) {
 		"not a URL":                    {"", providerModel{UseOIDC: useOIDC, OIDCRequestURL: str("https://%")}, false},
 		"not used because of a token":  {insecure, providerModel{OIDCToken: str("t")}, true},
 		"not used because of a secret": {insecure, providerModel{ClientSecret: str("s")}, true},
-		"not configured":               {"", providerModel{UseOIDC: useOIDC}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tt.config.TenantID = str(testTenantID)
 			var diags diag.Diagnostics
-			tt.config.credentials(func(key string) string {
-				return map[string]string{"ACTIONS_ID_TOKEN_REQUEST_URL": tt.env}[key]
-			}, &diags)
+			tt.config.credentials(complete(map[string]string{"ACTIONS_ID_TOKEN_REQUEST_URL": tt.env}), &diags)
 			if tt.valid {
 				require.False(t, diags.HasError(), diags)
 				return
@@ -152,7 +166,7 @@ func TestProviderCredentials_methods(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			var diags diag.Diagnostics
-			c := tt.config.credentials(func(key string) string { return allEnv[key] }, &diags)
+			c := tt.config.credentials(complete(allEnv), &diags)
 			require.False(t, diags.HasError(), diags)
 			require.Equal(t, "env-client", c.ClientID)
 			require.Equal(t, tt.want, result{
@@ -164,6 +178,71 @@ func TestProviderCredentials_methods(t *testing.T) {
 	}
 
 	var diags diag.Diagnostics
-	providerModel{UseOIDC: types.BoolUnknown()}.credentials(func(key string) string { return allEnv[key] }, &diags)
+	providerModel{UseOIDC: types.BoolUnknown()}.credentials(complete(allEnv), &diags)
 	require.True(t, diags.HasError())
+}
+
+// The Azure SDK would skip these credentials and use the Azure CLI.
+func TestProviderCredentials_incomplete(t *testing.T) {
+	str, useOIDC := types.StringValue, types.BoolValue(true)
+	id, url, token := str("client"), str("https://example.com"), str("token")
+	for name, tt := range map[string]struct {
+		config providerModel
+		err    string
+	}{
+		"CLI":                            {providerModel{}, ""},
+		"secret without client":          {providerModel{ClientSecret: str("s")}, "Set client_id"},
+		"certificate without client":     {providerModel{ClientCertificate: str("Zm9v")}, "Set client_id"},
+		"path without client":            {providerModel{ClientCertificatePath: str("p")}, "Set client_id"},
+		"token without client":           {providerModel{OIDCToken: token}, "Set client_id"},
+		"OIDC without request":           {providerModel{ClientID: id, UseOIDC: useOIDC}, "id-token: write"},
+		"OIDC without request token":     {providerModel{ClientID: id, UseOIDC: useOIDC, OIDCRequestURL: url}, "id-token: write"},
+		"OIDC without request URL":       {providerModel{ClientID: id, UseOIDC: useOIDC, OIDCRequestToken: token}, "id-token: write"},
+		"OIDC":                           {providerModel{ClientID: id, UseOIDC: useOIDC, OIDCRequestURL: url, OIDCRequestToken: token}, ""},
+		"OIDC is not used with a secret": {providerModel{ClientID: id, UseOIDC: useOIDC, ClientSecret: str("s")}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tt.config.TenantID = str(testTenantID)
+			var diags diag.Diagnostics
+			tt.config.credentials(func(string) string { return "" }, &diags)
+			if tt.err == "" {
+				require.False(t, diags.HasError(), diags)
+				return
+			}
+			require.Len(t, diags.Errors(), 1)
+			require.Contains(t, diags.Errors()[0].Detail(), tt.err)
+		})
+	}
+}
+
+// The names are part of the documentation, and a wrong one would only be noticed by users.
+func TestProviderCredentials_environmentNames(t *testing.T) {
+	for name, field := range map[string]func(auth.Credentials) any{
+		"ENTRA_TENANT_ID":                   func(c auth.Credentials) any { return c.TenantID },
+		"ENTRA_CLIENT_ID":                   func(c auth.Credentials) any { return c.ClientID },
+		"ENTRA_CLIENT_SECRET":               func(c auth.Credentials) any { return c.ClientSecret },
+		"ENTRA_CLIENT_CERTIFICATE":          func(c auth.Credentials) any { return base64.StdEncoding.EncodeToString(c.ClientCertificateData) },
+		"ENTRA_CLIENT_CERTIFICATE_PATH":     func(c auth.Credentials) any { return c.ClientCertificatePath },
+		"ENTRA_CLIENT_CERTIFICATE_PASSWORD": func(c auth.Credentials) any { return c.ClientCertificatePassword },
+		"ENTRA_OIDC_TOKEN":                  func(c auth.Credentials) any { return c.OIDCAssertionToken },
+		"ENTRA_OIDC_REQUEST_URL":            func(c auth.Credentials) any { return c.OIDCTokenRequestURL },
+		"ACTIONS_ID_TOKEN_REQUEST_URL":      func(c auth.Credentials) any { return c.OIDCTokenRequestURL },
+		"ENTRA_OIDC_REQUEST_TOKEN":          func(c auth.Credentials) any { return c.OIDCTokenRequestToken },
+		"ACTIONS_ID_TOKEN_REQUEST_TOKEN":    func(c auth.Credentials) any { return c.OIDCTokenRequestToken },
+		"ENTRA_USE_OIDC":                    func(c auth.Credentials) any { return fmt.Sprint(c.EnableAuthenticationUsingGitHubOIDC) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			value := map[string]string{"ENTRA_USE_OIDC": "true"}[name]
+			if value == "" {
+				value = "Zm9v"
+			}
+			var diags diag.Diagnostics
+			c := providerModel{}.credentials(func(key string) string { return map[string]string{name: value}[key] }, &diags)
+			require.Equal(t, value, field(c))
+		})
+	}
+
+	var diags diag.Diagnostics
+	c := providerModel{}.credentials(func(key string) string { return map[string]string{"ENTRA_USE_CLI": "false"}[key] }, &diags)
+	require.False(t, c.EnableAuthenticatingUsingAzureCLI)
 }

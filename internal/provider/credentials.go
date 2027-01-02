@@ -116,13 +116,20 @@ func (m providerModel) credentials(getenv func(string) string, diags *diag.Diagn
 	return credentials
 }
 
+// validateCredentials also rejects incomplete credentials. The Azure SDK skips
+// them and would use the Azure CLI, which can be signed in with another identity.
 func validateCredentials(credentials auth.Credentials, diags *diag.Diagnostics) {
-	// The request carries a bearer token, for which RFC 6750 requires TLS. The Azure SDK does not check it.
-	// With an ID token, no request is made.
-	if credentials.EnableAuthenticationUsingGitHubOIDC && credentials.OIDCAssertionToken == "" && credentials.OIDCTokenRequestURL != "" {
-		if u, err := url.Parse(credentials.OIDCTokenRequestURL); err != nil || u.Scheme != "https" || u.Host == "" {
-			diags.AddAttributeError(path.Root("oidc_request_url"), "Invalid provider configuration", "The OIDC request URL must be an HTTPS URL.")
-		}
+	secret := credentials.EnableAuthenticatingUsingClientSecret && credentials.ClientSecret != ""
+	certificate := credentials.EnableAuthenticatingUsingClientCertificate &&
+		(credentials.ClientCertificatePath != "" || len(credentials.ClientCertificateData) > 0)
+	oidc := credentials.EnableAuthenticationUsingOIDC && !secret && !certificate
+
+	if credentials.ClientID == "" && (secret || certificate || oidc) {
+		diags.AddAttributeError(path.Root("client_id"), "Missing provider configuration",
+			"Set client_id or the ENTRA_CLIENT_ID environment variable. It is required for a service principal.")
+	}
+	if oidc && credentials.OIDCAssertionToken == "" {
+		validateOIDCRequest(credentials, diags)
 	}
 
 	if credentials.TenantID == "" {
@@ -131,5 +138,17 @@ func validateCredentials(credentials auth.Credentials, diags *diag.Diagnostics) 
 	} else if !validate.IsUUID(strings.ToLower(credentials.TenantID)) {
 		diags.AddAttributeError(path.Root("tenant_id"), "Invalid provider configuration",
 			"The tenant ID must be a UUID. A domain name is not supported.")
+	}
+}
+
+func validateOIDCRequest(credentials auth.Credentials, diags *diag.Diagnostics) {
+	if credentials.OIDCTokenRequestURL == "" || credentials.OIDCTokenRequestToken == "" {
+		diags.AddAttributeError(path.Root("use_oidc"), "Missing provider configuration",
+			"OpenID Connect needs oidc_token, or both oidc_request_url and oidc_request_token. In GitHub Actions, they are set if the job has the permission id-token: write.")
+		return
+	}
+	// The request carries a bearer token, for which RFC 6750 requires TLS. The Azure SDK does not check it.
+	if u, err := url.Parse(credentials.OIDCTokenRequestURL); err != nil || u.Scheme != "https" || u.Host == "" {
+		diags.AddAttributeError(path.Root("oidc_request_url"), "Invalid provider configuration", "The OIDC request URL must be an HTTPS URL.")
 	}
 }

@@ -5,11 +5,16 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/hashicorp/go-azure-sdk/sdk/auth"
+	"github.com/hashicorp/go-azure-sdk/sdk/environments"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/oauth2"
 
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange"
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/command"
@@ -167,6 +172,9 @@ func TestInvoke_stopsWhenCanceled(t *testing.T) {
 	_, err = command.Invoke[struct{}, struct{}](ctx, client.CommandClient, "Get-X", struct{}{})
 	require.ErrorIs(t, err, context.Canceled)
 	require.Equal(t, 1, calls)
+	var apiErr *command.APIError
+	require.ErrorAs(t, err, &apiErr, "the reason for waiting is kept")
+	require.Equal(t, http.StatusTooManyRequests, apiErr.StatusCode)
 }
 
 type brokenBody struct{}
@@ -192,7 +200,7 @@ func TestInvoke_retryAfter(t *testing.T) {
 	calls := 0
 	client, err := exchange.NewExchangeOnlineClientForTest(&http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		if calls++; calls == 1 {
-			return &http.Response{StatusCode: 429, Header: http.Header{"Retry-After": {"0.2"}}, Body: io.NopCloser(strings.NewReader(""))}, nil
+			return &http.Response{StatusCode: 429, Header: http.Header{"Retry-After": {"1"}}, Body: io.NopCloser(strings.NewReader(""))}, nil
 		}
 		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{}`))}, nil
 	})})
@@ -200,5 +208,54 @@ func TestInvoke_retryAfter(t *testing.T) {
 	start := time.Now()
 	_, err = command.Invoke[struct{}, struct{}](context.Background(), client.CommandClient, "Get-X", struct{}{})
 	require.NoError(t, err)
-	require.GreaterOrEqual(t, time.Since(start), 200*time.Millisecond)
+	require.GreaterOrEqual(t, time.Since(start), time.Second)
+}
+
+type countingAuthorizer struct{ tokens int }
+
+func (a *countingAuthorizer) Token(context.Context, *http.Request) (*oauth2.Token, error) {
+	a.tokens++
+	return &oauth2.Token{AccessToken: strconv.Itoa(a.tokens)}, nil
+}
+
+func (a *countingAuthorizer) AuxiliaryTokens(context.Context, *http.Request) ([]*oauth2.Token, error) {
+	return nil, nil
+}
+
+// A retry sends the whole body again, with a token that is still valid.
+func TestInvoke_repeatedRequest(t *testing.T) {
+	var bodies, tokens []string
+	httpClient := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		data, err := io.ReadAll(r.Body)
+		bodies, tokens = append(bodies, string(data)), append(tokens, r.Header.Get("Authorization"))
+		return &http.Response{StatusCode: 503, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("busy"))}, err
+	})}
+	baseURL, err := url.Parse(exchange.TestInvokeCommandURL)
+	require.NoError(t, err)
+	client, err := command.NewClient("", auth.Credentials{}, environments.NewApiEndpoint("test", exchange.TestInvokeCommandURL, nil), nil,
+		command.WithHttpClient(httpClient), command.WithAuthorizer(&countingAuthorizer{}), command.WithBaseURL(baseURL), command.WithRetryBaseDelay(time.Millisecond))
+	require.NoError(t, err)
+
+	_, err = command.Invoke[map[string]any, struct{}](context.Background(), client, "Set-X", map[string]any{"Identity": "a"})
+	var apiErr *command.APIError
+	require.ErrorAs(t, err, &apiErr, "the last error is returned")
+	require.Equal(t, http.StatusServiceUnavailable, apiErr.StatusCode)
+	require.Equal(t, []string{"Bearer 1", "Bearer 2", "Bearer 3", "Bearer 4", "Bearer 5", "Bearer 6"}, tokens)
+	for _, body := range bodies {
+		require.JSONEq(t, `{"CmdletInput":{"CmdletName":"Set-X","Parameters":{"Identity":"a"}}}`, body)
+	}
+}
+
+func TestInvoke_canceledRequest(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	calls := 0
+	client, err := exchange.NewExchangeOnlineClientForTest(&http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		calls++
+		cancel()
+		return nil, io.ErrUnexpectedEOF
+	})})
+	require.NoError(t, err)
+	_, err = command.Invoke[struct{}, struct{}](ctx, client.CommandClient, "Get-X", struct{}{})
+	require.ErrorIs(t, err, context.Canceled)
+	require.Equal(t, 1, calls)
 }

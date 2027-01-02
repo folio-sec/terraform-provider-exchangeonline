@@ -4,9 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 )
@@ -87,69 +85,24 @@ func (c *Client) NewRequest(
 	return request, nil
 }
 
-func (c *Client) do(req *http.Request) (*http.Response, error) {
-	ctx := req.Context()
-
-	response, err := c.httpClient.Do(req)
-	if err != nil {
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		default:
-			return nil, fmt.Errorf("http.Client.Do(): %w", err)
-		}
-	}
-
-	return response, nil
-}
-
 // Request sends a command and decodes its response into resp, which can be nil
 // to ignore the response. Transient errors are retried; commands that are not idempotent are retried only when throttled.
 func (c *Client) Request(ctx context.Context, method string, payload any, resp any, opts ...RequestOption) error {
-	idempotent := isIdempotent(payload)
-
-	for attempt := 0; ; attempt++ {
-		retryAfter, err := c.requestOnce(ctx, method, payload, resp, opts...)
-		if err == nil {
-			return nil
-		}
-		if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(err, ctxErr) {
-			return err
-		}
-		if attempt >= maxRetries || !shouldRetry(err, idempotent) {
-			return err
-		}
-		if sleepErr := sleep(ctx, retryDelay(c.retryBaseDelay, attempt, retryAfter)); sleepErr != nil {
-			return fmt.Errorf("%w (last error: %w)", sleepErr, err)
-		}
-	}
-}
-
-func (c *Client) requestOnce(ctx context.Context, method string, payload any, resp any, opts ...RequestOption) (string, error) {
 	request, err := c.NewRequest(ctx, method, payload, opts...)
 	if err != nil {
-		return "", fmt.Errorf("c.NewRequest(): %w", err)
+		return fmt.Errorf("c.NewRequest(): %w", err)
 	}
 
-	response, err := c.do(request)
+	body, err := c.doWithRetry(request, isIdempotent(payload))
 	if err != nil {
-		return "", transportError{fmt.Errorf("c.do(): %w", err)}
-	}
-	defer func() { _ = response.Body.Close() }()
-
-	responseBody, err := io.ReadAll(response.Body)
-	if response.StatusCode >= http.StatusBadRequest {
-		return response.Header.Get("Retry-After"), newAPIError(response, responseBody)
-	}
-	if err != nil {
-		return "", transportError{fmt.Errorf("io.ReadAll(): %w", err)}
+		return err
 	}
 
-	if resp != nil && len(responseBody) > 0 && string(responseBody) != "{}" {
-		if err := json.Unmarshal(responseBody, resp); err != nil {
-			return "", fmt.Errorf("json.Unmarshal(): %w, body: %s", err, string(responseBody))
+	if resp != nil && len(body) > 0 && string(body) != "{}" {
+		if err := json.Unmarshal(body, resp); err != nil {
+			return fmt.Errorf("json.Unmarshal(): %w, body: %s", err, string(body))
 		}
 	}
 
-	return "", nil
+	return nil
 }

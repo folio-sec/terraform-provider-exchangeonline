@@ -36,7 +36,7 @@ type fakeExchange struct {
 
 func newFakeExchange() *fakeExchange {
 	f := &fakeExchange{originalAlias: "example", group: map[string]any{
-		"ExternalDirectoryObjectId": testGroupID, "DisplayName": "Display name", "Notes": "", "AccessType": "Private",
+		"ExternalDirectoryObjectId": testGroupID, "DisplayName": "Display name", "Notes": "Notes", "AccessType": "Private",
 		"Alias": "example", "PrimarySmtpAddress": "example@example.com", "EmailAddresses": []string{"SMTP:example@example.com"},
 		"AlwaysSubscribeMembersToCalendarEvents": false, "AutoSubscribeNewMembers": false, "CalendarMemberReadOnly": false,
 		"ConnectorsEnabled": true, "HiddenFromAddressListsEnabled": false, "HiddenFromExchangeClientsEnabled": false,

@@ -61,7 +61,12 @@ linters:
       require-explanation: true
       require-specific: true
     revive:
+      # Otherwise only the rules below would exist, and all of them are disabled.
+      enable-default-rules: true
       rules:
+        # Names follow the Exchange cmdlets and their categories.
+        - name: var-naming
+          disabled: true
         - name: exported
           disabled: true
         - name: package-comments
