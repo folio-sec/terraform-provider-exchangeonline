@@ -15,21 +15,25 @@ make generate # updates docs/, CI fails if it is outdated
 
 - `sdk/exchange/command`: runs cmdlets over HTTP. Errors, retries and headers belong here.
 - `sdk/exchange/services/<category>`: one manager per kind of object. The categories are those of the [Exchange PowerShell documentation](https://learn.microsoft.com/en-us/powershell/module/exchangepowershell/).
-- `internal/provider`: resources and data sources. `unified_group_*` is the reference for new ones:
+- `internal/provider`: provider configuration, credentials and the list of resources and data sources.
+- `internal/services/<category>/<object>`: one package per object, with the same categories as the SDK. `users_and_groups/unified_group` is the reference for new ones:
 
 | File | Content |
 |---|---|
-| `*_resource.go`, `*_data_source.go` | Framework glue only |
-| `*_schema.go` | Attributes shared by the resource and the data source |
-| `*_model.go`, `*_convert.go` | Pure functions: plan to parameters, response to state, comparison |
-| `*_updater.go` | Calls to the service, waiting and confirmation. Depends on a small interface, not on the SDK client |
-| `poll.go` | Polling |
+| `*resource.go`, `data_source.go` | Framework glue only |
+| `schema.go` | Attributes shared by the resource and the data source |
+| `model.go`, `convert.go` | Pure functions: plan to parameters, response to state, comparison |
+| `updater.go` | Calls to the service, waiting and confirmation. Depends on a small interface, not on the SDK client |
+
+- `internal/providerdata`: what the provider passes to them. A separate package, because `internal/provider` imports the services.
+- `internal/poll`, `internal/validate`: helpers that are not specific to an object.
+- `internal/testutil`: runs resources through Terraform against a fake service.
 
 ## Adding a resource
 
 1. Check what other providers such as azuread already manage. Cover what they cannot do, and split the resource if the object belongs to them.
 2. Find out how the cmdlet behaves, see below. The documentation is often incomplete.
-3. Add the manager to the SDK, then schema, model, updater, resource and data source. Register them in `provider.go`. DLP cmdlets use `NewComplianceClient`. It is not part of `providerData` yet, needs the initial domain of the tenant and does not support the Azure CLI.
+3. Add the manager to the SDK, then schema, model, updater, resource and data source. Register them in `internal/provider/provider.go`. DLP cmdlets use `NewComplianceClient`. It is not part of `providerdata.Data` yet, needs the initial domain of the tenant and does not support the Azure CLI.
 4. Add `examples/`, including `import.sh`, `import-by-string-id.tf` and `import-by-identity.tf`.
 5. Add the name to the subcategories in `templates/resources.md.tmpl` and `templates/data-sources.md.tmpl`, and run `make generate`.
 
@@ -76,12 +80,12 @@ Name test objects with a recognizable prefix and delete them afterwards, includi
 ## Tests
 
 - CI must not depend on a tenant. There are no acceptance tests. The SDK integration tests are skipped without `ENTRA_*` and are run manually.
-- Test pure functions and the updater directly, and the lifecycle through Terraform with a fake service (`unified_group_fake_test.go`).
+- Test pure functions and the updater directly, and the lifecycle through Terraform with `testutil.Factories` and a fake service (`fake_test.go`).
 - The fake uses literal responses of the real service, never the code under test.
 - Cover: drift, changes during apply, unknown values, 404 after creation, timeouts, warnings, import, a deleted object, and that only changed settings are sent.
 - Write expected attribute and parameter names down in the test. Otherwise swapped fields are not detected.
 - Break the code on purpose to see that a test fails.
-- Pass waiting times in as values. Use short timeouts, so that a regression fails instead of hanging.
+- Pass waiting times in as values. Use short timeouts, so that a regression fails instead of hanging. Do not expect a number of calls within a period, a slow machine can need longer.
 
 ## Writing
 

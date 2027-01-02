@@ -6,12 +6,13 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
-	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/stretchr/testify/require"
+
+	"github.com/folio-sec/terraform-provider-exchangeonline/internal/providerdata"
 )
 
 func TestProvider_schemas(t *testing.T) {
@@ -63,21 +64,12 @@ func TestProvider_configure(t *testing.T) {
 
 	resp := configure(testTenantID)
 	require.False(t, resp.Diagnostics.HasError())
-	data, ok := resp.ResourceData.(*providerData)
+	data, ok := resp.ResourceData.(*providerdata.Data)
 	require.True(t, ok)
-	require.NotNil(t, data.client.UnifiedGroup)
-	require.Equal(t, defaultTiming, data.timing)
+	require.NotNil(t, data.Exchange.UnifiedGroup)
 	require.Equal(t, resp.ResourceData, resp.DataSourceData)
 
 	resp = configure("example.com")
 	require.True(t, resp.Diagnostics.HasError())
 	require.Nil(t, resp.ResourceData)
-}
-
-func TestProviderDataFrom(t *testing.T) {
-	var diags diag.Diagnostics
-	require.Nil(t, providerDataFrom(nil, &diags))
-	require.False(t, diags.HasError())
-	require.Nil(t, providerDataFrom("wrong", &diags))
-	require.True(t, diags.HasError())
 }

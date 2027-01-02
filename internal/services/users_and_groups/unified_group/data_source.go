@@ -1,4 +1,4 @@
-package provider
+package unified_group
 
 import (
 	"context"
@@ -11,37 +11,39 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
+	"github.com/folio-sec/terraform-provider-exchangeonline/internal/providerdata"
+	"github.com/folio-sec/terraform-provider-exchangeonline/internal/validate"
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/services/users_and_groups"
 )
 
 var (
-	_ datasource.DataSourceWithConfigure        = (*unifiedGroupDataSource)(nil)
-	_ datasource.DataSourceWithConfigValidators = (*unifiedGroupDataSource)(nil)
+	_ datasource.DataSourceWithConfigure        = (*groupDataSource)(nil)
+	_ datasource.DataSourceWithConfigValidators = (*groupDataSource)(nil)
 )
 
-type unifiedGroupDataSource struct {
-	updater unifiedGroupUpdater
+type groupDataSource struct {
+	updater updater
 }
 
-type unifiedGroupDataSourceModel struct {
+type dataSourceModel struct {
 	ID             types.String `tfsdk:"id"`
 	GroupID        types.String `tfsdk:"group_id"`
 	DisplayName    types.String `tfsdk:"display_name"`
 	Notes          types.String `tfsdk:"notes"`
 	AccessType     types.String `tfsdk:"access_type"`
 	EmailAddresses types.Set    `tfsdk:"email_addresses"`
-	UnifiedGroupSettings
+	Settings
 }
 
-func newUnifiedGroupDataSource() datasource.DataSource {
-	return &unifiedGroupDataSource{}
+func NewDataSource() datasource.DataSource {
+	return &groupDataSource{updater: updater{timing: defaultTiming}}
 }
 
-func (d *unifiedGroupDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
+func (d *groupDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_unified_group"
 }
 
-func (d *unifiedGroupDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
+func (d *groupDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	attributes := map[string]schema.Attribute{
 		"id": schema.StringAttribute{
 			MarkdownDescription: "The same value as `group_id`.",
@@ -71,7 +73,7 @@ func (d *unifiedGroupDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 		MarkdownDescription: "The Entra object ID of the group.",
 		Optional:            true,
 		Computed:            true,
-		Validators:          []validator.String{uuidValidator()},
+		Validators:          []validator.String{validate.UUID()},
 	}
 	attributes["alias"] = schema.StringAttribute{
 		MarkdownDescription: "The Exchange alias of the group.",
@@ -90,20 +92,20 @@ func (d *unifiedGroupDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 	}
 }
 
-func (d *unifiedGroupDataSource) ConfigValidators(context.Context) []datasource.ConfigValidator {
+func (d *groupDataSource) ConfigValidators(context.Context) []datasource.ConfigValidator {
 	return []datasource.ConfigValidator{
 		datasourcevalidator.ExactlyOneOf(path.MatchRoot("group_id"), path.MatchRoot("alias"), path.MatchRoot("primary_smtp_address")),
 	}
 }
 
-func (d *unifiedGroupDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
-	if data := providerDataFrom(req.ProviderData, &resp.Diagnostics); data != nil {
-		d.updater = unifiedGroupUpdater{groups: data.client.UnifiedGroup, timing: data.timing}
+func (d *groupDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
+	if data := providerdata.From(req.ProviderData, &resp.Diagnostics); data != nil {
+		d.updater.groups = data.Exchange.UnifiedGroup
 	}
 }
 
-func (d *unifiedGroupDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
-	var data unifiedGroupDataSourceModel
+func (d *groupDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
+	var data dataSourceModel
 	resp.Diagnostics.Append(req.Config.Get(ctx, &data)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -151,7 +153,7 @@ func (d *unifiedGroupDataSource) Read(ctx context.Context, req datasource.ReadRe
 }
 
 // lookup returns the configured identity, and a function that returns the property it has to match.
-func (m unifiedGroupDataSourceModel) lookup() (string, func(*users_and_groups.UnifiedGroupResponse) string) {
+func (m dataSourceModel) lookup() (string, func(*users_and_groups.UnifiedGroupResponse) string) {
 	switch {
 	case !m.Alias.IsNull():
 		return m.Alias.ValueString(), func(g *users_and_groups.UnifiedGroupResponse) string { return g.Alias }

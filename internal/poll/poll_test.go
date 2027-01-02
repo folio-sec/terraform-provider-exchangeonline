@@ -1,4 +1,4 @@
-package provider
+package poll
 
 import (
 	"context"
@@ -15,10 +15,10 @@ func TestPoll(t *testing.T) {
 	isTemporary := func(err error) bool { return errors.Is(err, temporary) }
 	run := func(ctx context.Context, results ...error) (int, error) {
 		calls := 0
-		err := poll(ctx, time.Millisecond, func() (bool, error) {
+		err := Until(ctx, time.Millisecond, func() (bool, error) {
 			err := results[min(calls, len(results)-1)]
 			calls++
-			return err == nil, ignoreIf(err, isTemporary)
+			return err == nil, RetryIf(err, isTemporary)
 		})
 		return calls, err
 	}
@@ -43,9 +43,9 @@ func TestPoll(t *testing.T) {
 	t.Run("keeps the last error if the timeout interrupts a call", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		calls := 0
-		err := poll(ctx, time.Millisecond, func() (bool, error) {
+		err := Until(ctx, time.Millisecond, func() (bool, error) {
 			if calls++; calls == 1 {
-				return false, errRetry{temporary}
+				return false, retryError{temporary}
 			}
 			cancel()
 			return false, ctx.Err()
@@ -57,9 +57,9 @@ func TestPoll(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		calls := 0
-		err := poll(ctx, time.Millisecond, func() (bool, error) {
+		err := Until(ctx, time.Millisecond, func() (bool, error) {
 			if calls++; calls == 1 {
-				return false, errRetry{temporary}
+				return false, retryError{temporary}
 			}
 			cancel()
 			return false, nil

@@ -1,4 +1,4 @@
-package provider
+package unified_group
 
 import (
 	"testing"

@@ -1,4 +1,4 @@
-package provider
+package unified_group
 
 import (
 	"context"
@@ -21,11 +21,11 @@ import (
 // changes between plan and apply are not visible through Terraform.
 
 // settingsModel returns the values of the resource. With timeouts, every operation gets a different one.
-func settingsModel(withTimeouts bool, settings UnifiedGroupSettings) unifiedGroupSettingsModel {
+func settingsModel(withTimeouts bool, settings Settings) settingsResourceModel {
 	timeoutTypes := map[string]attr.Type{"create": types.StringType, "read": types.StringType, "update": types.StringType}
-	m := unifiedGroupSettingsModel{
+	m := settingsResourceModel{
 		ID: types.StringValue("id"), GroupID: types.StringValue("id"),
-		UnifiedGroupSettings: settings, Timeouts: timeouts.Value{Object: types.ObjectNull(timeoutTypes)},
+		Settings: settings, Timeouts: timeouts.Value{Object: types.ObjectNull(timeoutTypes)},
 	}
 	if withTimeouts {
 		m.Timeouts.Object = types.ObjectValueMust(timeoutTypes, map[string]attr.Value{
@@ -35,7 +35,7 @@ func settingsModel(withTimeouts bool, settings UnifiedGroupSettings) unifiedGrou
 	return m
 }
 
-func settingsState(t *testing.T, r *unifiedGroupSettingsResource, m *unifiedGroupSettingsModel) tfsdk.State {
+func settingsState(t *testing.T, r *settingsResource, m *settingsResourceModel) tfsdk.State {
 	t.Helper()
 	ctx := context.Background()
 	var s resource.SchemaResponse
@@ -47,7 +47,7 @@ func settingsState(t *testing.T, r *unifiedGroupSettingsResource, m *unifiedGrou
 	return state
 }
 
-func settingsIdentity(t *testing.T, r *unifiedGroupSettingsResource) *tfsdk.ResourceIdentity {
+func settingsIdentity(t *testing.T, r *settingsResource) *tfsdk.ResourceIdentity {
 	t.Helper()
 	ctx := context.Background()
 	var s resource.IdentitySchemaResponse
@@ -55,7 +55,7 @@ func settingsIdentity(t *testing.T, r *unifiedGroupSettingsResource) *tfsdk.Reso
 	return &tfsdk.ResourceIdentity{Schema: s.IdentitySchema, Raw: tftypes.NewValue(s.IdentitySchema.Type().TerraformType(ctx), nil)}
 }
 
-func runCreate(t *testing.T, r *unifiedGroupSettingsResource, plan unifiedGroupSettingsModel) diag.Diagnostics {
+func runCreate(t *testing.T, r *settingsResource, plan settingsResourceModel) diag.Diagnostics {
 	t.Helper()
 	p := settingsState(t, r, &plan)
 	resp := resource.CreateResponse{State: settingsState(t, r, nil), Identity: settingsIdentity(t, r)}
@@ -64,7 +64,7 @@ func runCreate(t *testing.T, r *unifiedGroupSettingsResource, plan unifiedGroupS
 	return resp.Diagnostics
 }
 
-func runUpdate(t *testing.T, r *unifiedGroupSettingsResource, config, plan, state unifiedGroupSettingsModel) diag.Diagnostics {
+func runUpdate(t *testing.T, r *settingsResource, config, plan, state settingsResourceModel) diag.Diagnostics {
 	t.Helper()
 	before := settingsState(t, r, &state)
 	resp := resource.UpdateResponse{State: before, Identity: settingsIdentity(t, r)}
@@ -74,7 +74,7 @@ func runUpdate(t *testing.T, r *unifiedGroupSettingsResource, config, plan, stat
 	return resp.Diagnostics
 }
 
-func runRead(t *testing.T, r *unifiedGroupSettingsResource, state unifiedGroupSettingsModel) diag.Diagnostics {
+func runRead(t *testing.T, r *settingsResource, state settingsResourceModel) diag.Diagnostics {
 	t.Helper()
 	s := settingsState(t, r, &state)
 	resp := resource.ReadResponse{State: s, Identity: settingsIdentity(t, r)}
@@ -82,28 +82,28 @@ func runRead(t *testing.T, r *unifiedGroupSettingsResource, state unifiedGroupSe
 	return resp.Diagnostics
 }
 
-func newStubResource() (*stubGroups, *unifiedGroupSettingsResource) {
+func newStubResource() (*stubGroups, *settingsResource) {
 	s, u := newStub()
-	return s, &unifiedGroupSettingsResource{updater: *u}
+	return s, &settingsResource{updater: *u}
 }
 
-func aliasSettings(alias string) UnifiedGroupSettings {
-	return UnifiedGroupSettings{Alias: types.StringValue(alias)}
+func aliasSettings(alias string) Settings {
+	return Settings{Alias: types.StringValue(alias)}
 }
 
 func TestSettingsResource_timeouts(t *testing.T) {
 	t.Parallel()
 	operations := map[string]struct {
 		fallback, configured time.Duration
-		run                  func(r *unifiedGroupSettingsResource, withTimeouts bool) diag.Diagnostics
+		run                  func(r *settingsResource, withTimeouts bool) diag.Diagnostics
 	}{
-		"create": {5 * time.Minute, 41 * time.Minute, func(r *unifiedGroupSettingsResource, withTimeouts bool) diag.Diagnostics {
+		"create": {5 * time.Minute, 41 * time.Minute, func(r *settingsResource, withTimeouts bool) diag.Diagnostics {
 			return runCreate(t, r, settingsModel(withTimeouts, aliasSettings("new")))
 		}},
-		"read": {2 * time.Minute, 42 * time.Minute, func(r *unifiedGroupSettingsResource, withTimeouts bool) diag.Diagnostics {
+		"read": {2 * time.Minute, 42 * time.Minute, func(r *settingsResource, withTimeouts bool) diag.Diagnostics {
 			return runRead(t, r, settingsModel(withTimeouts, aliasSettings("old")))
 		}},
-		"update": {3 * time.Minute, 43 * time.Minute, func(r *unifiedGroupSettingsResource, withTimeouts bool) diag.Diagnostics {
+		"update": {3 * time.Minute, 43 * time.Minute, func(r *settingsResource, withTimeouts bool) diag.Diagnostics {
 			m := settingsModel(withTimeouts, aliasSettings("new"))
 			return runUpdate(t, r, m, m, settingsModel(withTimeouts, aliasSettings("old")))
 		}},
@@ -120,9 +120,9 @@ func TestSettingsResource_timeouts(t *testing.T) {
 func TestSettingsResource_warningsAndErrors(t *testing.T) {
 	t.Parallel()
 	model, old := settingsModel(false, aliasSettings("new")), settingsModel(false, aliasSettings("old"))
-	operations := map[string]func(r *unifiedGroupSettingsResource) diag.Diagnostics{
-		"create": func(r *unifiedGroupSettingsResource) diag.Diagnostics { return runCreate(t, r, model) },
-		"update": func(r *unifiedGroupSettingsResource) diag.Diagnostics { return runUpdate(t, r, model, model, old) },
+	operations := map[string]func(r *settingsResource) diag.Diagnostics{
+		"create": func(r *settingsResource) diag.Diagnostics { return runCreate(t, r, model) },
+		"update": func(r *settingsResource) diag.Diagnostics { return runUpdate(t, r, model, model, old) },
 	}
 	for name, run := range operations {
 		s, r := newStubResource()
@@ -178,9 +178,9 @@ func TestSettingsResource_addressListVisibility(t *testing.T) {
 	run := func(configured types.Bool, remote bool) bool {
 		s, r := newStubResource()
 		s.group.HiddenFromAddressListsEnabled = remote
-		config := settingsModel(false, UnifiedGroupSettings{HiddenFromExchangeClientsEnabled: yes, HiddenFromAddressListsEnabled: configured})
-		plan := settingsModel(false, UnifiedGroupSettings{HiddenFromExchangeClientsEnabled: yes, HiddenFromAddressListsEnabled: no})
-		state := settingsModel(false, UnifiedGroupSettings{HiddenFromExchangeClientsEnabled: no, HiddenFromAddressListsEnabled: no})
+		config := settingsModel(false, Settings{HiddenFromExchangeClientsEnabled: yes, HiddenFromAddressListsEnabled: configured})
+		plan := settingsModel(false, Settings{HiddenFromExchangeClientsEnabled: yes, HiddenFromAddressListsEnabled: no})
+		state := settingsModel(false, Settings{HiddenFromExchangeClientsEnabled: no, HiddenFromAddressListsEnabled: no})
 		require.Empty(t, runUpdate(t, r, config, plan, state))
 		require.NotNil(t, s.sent.HiddenFromAddressListsEnabled)
 		return s.group.HiddenFromAddressListsEnabled

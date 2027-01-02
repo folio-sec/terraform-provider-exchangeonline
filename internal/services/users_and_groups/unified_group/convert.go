@@ -1,4 +1,4 @@
-package provider
+package unified_group
 
 import (
 	"html"
@@ -81,4 +81,10 @@ func sameSize(a, b string) bool {
 	x, okX := sizeBytes(a)
 	y, okY := sizeBytes(b)
 	return okX && okY && x == y
+}
+
+// hasHTMLEntity detects text that Exchange does not return as it was sent. It
+// stores "&amp;" and "&" in the same way, so the two cannot be told apart.
+func hasHTMLEntity(s string) bool {
+	return html.UnescapeString(s) != s
 }

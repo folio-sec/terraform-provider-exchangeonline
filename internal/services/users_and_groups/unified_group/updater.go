@@ -1,4 +1,4 @@
-package provider
+package unified_group
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 
+	"github.com/folio-sec/terraform-provider-exchangeonline/internal/poll"
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/command"
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/services/users_and_groups"
 )
@@ -18,7 +19,7 @@ import (
 // new group at the same time, and a missing group is removed from the state.
 const readNotFoundAttempts = 3
 
-type unifiedGroupClient interface {
+type client interface {
 	Get(ctx context.Context, identity string) (*users_and_groups.UnifiedGroupResponse, error)
 	Update(ctx context.Context, parameters users_and_groups.UnifiedGroupRequestUpdateParameters) ([]string, error)
 }
@@ -36,9 +37,9 @@ type timing struct {
 
 var defaultTiming = timing{pollInterval: 2 * time.Second, aliasSettlePeriod: time.Minute, dataSourceWait: 30 * time.Second}
 
-// unifiedGroupUpdater hides that changes in Exchange Online are eventually consistent.
-type unifiedGroupUpdater struct {
-	groups unifiedGroupClient
+// updater hides that changes in Exchange Online are eventually consistent.
+type updater struct {
+	groups client
 	timing timing
 }
 
@@ -46,7 +47,7 @@ type warning struct{ summary, detail string }
 
 // get checks the ID of the result, because Exchange also resolves an identity
 // as an alias, name or address and could return another group.
-func (u *unifiedGroupUpdater) get(ctx context.Context, groupID string) (*users_and_groups.UnifiedGroupResponse, error) {
+func (u *updater) get(ctx context.Context, groupID string) (*users_and_groups.UnifiedGroupResponse, error) {
 	group, err := u.groups.Get(ctx, groupID)
 	if err != nil {
 		return nil, err
@@ -60,22 +61,22 @@ func (u *unifiedGroupUpdater) get(ctx context.Context, groupID string) (*users_a
 // waitForGroup waits until a group that was just created in Entra appears in
 // Exchange Online. limit only applies to a missing group and is not a timeout,
 // so that a throttled request can still wait for its Retry-After.
-func (u *unifiedGroupUpdater) waitForGroup(ctx context.Context, groupID string, limit time.Duration) (*users_and_groups.UnifiedGroupResponse, error) {
+func (u *updater) waitForGroup(ctx context.Context, groupID string, limit time.Duration) (*users_and_groups.UnifiedGroupResponse, error) {
 	var group *users_and_groups.UnifiedGroupResponse
 	start := time.Now()
-	err := poll(ctx, u.timing.pollInterval, func() (bool, error) {
+	err := poll.Until(ctx, u.timing.pollInterval, func() (bool, error) {
 		var err error
 		group, err = u.get(ctx, groupID)
-		return err == nil, ignoreIf(err, func(err error) bool { return command.IsNotFound(err) && time.Since(start) < limit })
+		return err == nil, poll.RetryIf(err, func(err error) bool { return command.IsNotFound(err) && time.Since(start) < limit })
 	})
 	return group, err
 }
 
 // find returns nil if the group does not exist.
-func (u *unifiedGroupUpdater) find(ctx context.Context, groupID string) (*users_and_groups.UnifiedGroupResponse, error) {
+func (u *updater) find(ctx context.Context, groupID string) (*users_and_groups.UnifiedGroupResponse, error) {
 	var group *users_and_groups.UnifiedGroupResponse
 	attempts := 0
-	err := poll(ctx, u.timing.pollInterval, func() (bool, error) {
+	err := poll.Until(ctx, u.timing.pollInterval, func() (bool, error) {
 		attempts++
 		var err error
 		group, err = u.get(ctx, groupID)
@@ -93,7 +94,7 @@ func (u *unifiedGroupUpdater) find(ctx context.Context, groupID string) (*users_
 // update changes the group and confirms the new values. For a new group
 // (isNew), a 404 means that the server does not know it yet. For an existing
 // group, it means that the group was deleted.
-func (u *unifiedGroupUpdater) update(ctx context.Context, parameters users_and_groups.UnifiedGroupRequestUpdateParameters, isNew bool) (*users_and_groups.UnifiedGroupResponse, []warning, error) {
+func (u *updater) update(ctx context.Context, parameters users_and_groups.UnifiedGroupRequestUpdateParameters, isNew bool) (*users_and_groups.UnifiedGroupResponse, []warning, error) {
 	group, warnings, err := u.apply(ctx, parameters, isNew)
 	if err != nil || parameters.Alias == nil {
 		return group, warnings, err
@@ -104,14 +105,14 @@ func (u *unifiedGroupUpdater) update(ctx context.Context, parameters users_and_g
 
 // apply waits until the new values can be read. Otherwise the next plan could
 // read an old value and show a change that nobody made.
-func (u *unifiedGroupUpdater) apply(ctx context.Context, parameters users_and_groups.UnifiedGroupRequestUpdateParameters, isNew bool) (*users_and_groups.UnifiedGroupResponse, []warning, error) {
+func (u *updater) apply(ctx context.Context, parameters users_and_groups.UnifiedGroupRequestUpdateParameters, isNew bool) (*users_and_groups.UnifiedGroupResponse, []warning, error) {
 	isMissing := func(err error) bool { return isNew && command.IsNotFound(err) }
 
 	var messages []string
-	err := poll(ctx, u.timing.pollInterval, func() (bool, error) {
+	err := poll.Until(ctx, u.timing.pollInterval, func() (bool, error) {
 		var err error
 		messages, err = u.groups.Update(ctx, parameters)
-		return err == nil, ignoreIf(err, func(err error) bool { return isNotReady(err) || isMissing(err) })
+		return err == nil, poll.RetryIf(err, func(err error) bool { return isNotReady(err) || isMissing(err) })
 	})
 	if err != nil {
 		return nil, nil, err
@@ -119,11 +120,11 @@ func (u *unifiedGroupUpdater) apply(ctx context.Context, parameters users_and_gr
 
 	var group *users_and_groups.UnifiedGroupResponse
 	var pending []string
-	err = poll(ctx, u.timing.pollInterval, func() (bool, error) {
+	err = poll.Until(ctx, u.timing.pollInterval, func() (bool, error) {
 		var err error
 		group, err = u.get(ctx, parameters.Identity)
 		if err != nil {
-			return false, ignoreIf(err, isMissing)
+			return false, poll.RetryIf(err, isMissing)
 		}
 		pending = pendingParameters(parameters, group)
 		return len(pending) == 0, nil
@@ -148,12 +149,12 @@ func (u *unifiedGroupUpdater) apply(ctx context.Context, parameters users_and_gr
 //
 // Waiting before the first change would be simpler, but it would delay every
 // creation and could not tell whether the reset has already happened.
-func (u *unifiedGroupUpdater) settleAlias(ctx context.Context, group *users_and_groups.UnifiedGroupResponse, parameters users_and_groups.UnifiedGroupRequestUpdateParameters) (*users_and_groups.UnifiedGroupResponse, []warning, error) {
+func (u *updater) settleAlias(ctx context.Context, group *users_and_groups.UnifiedGroupResponse, parameters users_and_groups.UnifiedGroupRequestUpdateParameters) (*users_and_groups.UnifiedGroupResponse, []warning, error) {
 	var warnings []warning
 	deadline := time.Now().Add(remainingSettleTime(group, time.Now(), u.timing.aliasSettlePeriod))
 
 	for time.Now().Before(deadline) {
-		err := wait(ctx, u.timing.pollInterval)
+		err := poll.Wait(ctx, u.timing.pollInterval)
 		if err == nil {
 			var current *users_and_groups.UnifiedGroupResponse
 			current, err = u.get(ctx, parameters.Identity)
@@ -166,7 +167,7 @@ func (u *unifiedGroupUpdater) settleAlias(ctx context.Context, group *users_and_
 			// The settings are already applied. After an error, the new resource would
 			// be missing in the state, although probably nothing is wrong.
 			return group, append(warnings, warning{"The alias of the new group was not watched long enough",
-				"The timeout ended before it was certain that Entra does not reset the alias. Run a plan later to check it, or use a longer timeout."}), nil
+				"The timeout ended before it was certain that the alias is not reset. Run a plan later to check it, or use a longer timeout."}), nil
 		case command.IsNotFound(err):
 			continue
 		case err != nil:

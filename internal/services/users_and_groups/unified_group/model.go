@@ -1,4 +1,4 @@
-package provider
+package unified_group
 
 import (
 	"fmt"
@@ -11,8 +11,8 @@ import (
 
 const customAttributeCount = 15
 
-// UnifiedGroupSettings holds the attributes shared by the settings resource and the data source.
-type UnifiedGroupSettings struct {
+// Settings holds the attributes shared by the settings resource and the data source.
+type Settings struct {
 	Alias                                  types.String `tfsdk:"alias"`
 	PrimarySmtpAddress                     types.String `tfsdk:"primary_smtp_address"`
 	AlwaysSubscribeMembersToCalendarEvents types.Bool   `tfsdk:"always_subscribe_members_to_calendar_events"`
@@ -44,7 +44,7 @@ type UnifiedGroupSettings struct {
 	CustomAttribute15                      types.String `tfsdk:"custom_attribute15"`
 }
 
-func (s *UnifiedGroupSettings) customAttributes() [customAttributeCount]*types.String {
+func (s *Settings) customAttributes() [customAttributeCount]*types.String {
 	return [...]*types.String{
 		&s.CustomAttribute1, &s.CustomAttribute2, &s.CustomAttribute3, &s.CustomAttribute4, &s.CustomAttribute5,
 		&s.CustomAttribute6, &s.CustomAttribute7, &s.CustomAttribute8, &s.CustomAttribute9, &s.CustomAttribute10,
@@ -52,12 +52,12 @@ func (s *UnifiedGroupSettings) customAttributes() [customAttributeCount]*types.S
 	}
 }
 
-func (s *UnifiedGroupSettings) strings() []*types.String {
+func (s *Settings) strings() []*types.String {
 	custom := s.customAttributes()
 	return append([]*types.String{&s.Alias, &s.PrimarySmtpAddress, &s.MailTip, &s.MaxSendSize, &s.MaxReceiveSize}, custom[:]...)
 }
 
-func (s *UnifiedGroupSettings) bools() []*types.Bool {
+func (s *Settings) bools() []*types.Bool {
 	return []*types.Bool{
 		&s.AlwaysSubscribeMembersToCalendarEvents, &s.AutoSubscribeNewMembers, &s.CalendarMemberReadOnly, &s.ConnectorsEnabled,
 		&s.HiddenFromAddressListsEnabled, &s.HiddenFromExchangeClientsEnabled, &s.RequireSenderAuthenticationEnabled,
@@ -83,7 +83,7 @@ func parameterCustomAttributes(p *users_and_groups.UnifiedGroupRequestUpdatePara
 
 // refresh overwrites the settings with the remote values. A current value that
 // means the same as the remote one keeps its notation.
-func (s *UnifiedGroupSettings) refresh(g *users_and_groups.UnifiedGroupResponse) {
+func (s *Settings) refresh(g *users_and_groups.UnifiedGroupResponse) {
 	keep := func(current *types.String, remote string, same func(a, b string) bool) {
 		if current.IsNull() || current.IsUnknown() || !same(current.ValueString(), remote) {
 			*current = types.StringValue(remote)
@@ -114,7 +114,7 @@ func (s *UnifiedGroupSettings) refresh(g *users_and_groups.UnifiedGroupResponse)
 // fillUnknown sets the values that were unknown in the plan. Known values have
 // to stay as planned, even if someone changed the group in the meantime:
 // Terraform rejects a different result, and the next refresh shows the change.
-func (s *UnifiedGroupSettings) fillUnknown(g *users_and_groups.UnifiedGroupResponse) {
+func (s *Settings) fillUnknown(g *users_and_groups.UnifiedGroupResponse) {
 	remote := *s
 	remote.refresh(g)
 
@@ -133,7 +133,7 @@ func (s *UnifiedGroupSettings) fillUnknown(g *users_and_groups.UnifiedGroupRespo
 
 // planSideEffects adjusts the planned values of settings that are not
 // configured, but that Exchange changes together with another setting.
-func planSideEffects(config, plan, state UnifiedGroupSettings) UnifiedGroupSettings {
+func planSideEffects(config, plan, state Settings) Settings {
 	// An email address policy can derive the address from the alias. Terraform
 	// rejects a result that differs from the plan, so the plan has to be unknown.
 	if config.PrimarySmtpAddress.IsNull() && !plan.Alias.Equal(state.Alias) {
@@ -160,7 +160,7 @@ func planSideEffects(config, plan, state UnifiedGroupSettings) UnifiedGroupSetti
 // updateParameters returns the parameters that turn state into plan. Values
 // that are not managed or did not change are omitted. On creation, state is the
 // zero value, so that every configured value is sent.
-func updateParameters(groupID string, plan, state UnifiedGroupSettings) (users_and_groups.UnifiedGroupRequestUpdateParameters, bool) {
+func updateParameters(groupID string, plan, state Settings) (users_and_groups.UnifiedGroupRequestUpdateParameters, bool) {
 	changed := false
 	str := func(plan, state types.String) *string {
 		if plan.IsNull() || plan.IsUnknown() || plan.Equal(state) {

@@ -32,6 +32,9 @@ func TestDocs_subcategory(t *testing.T) {
 		pages = append(pages, filepath.Join("data-sources", strings.TrimPrefix(m.TypeName, "exchangeonline_")))
 	}
 	require.NotEmpty(t, pages)
+	files, err := filepath.Glob(filepath.Join("..", "..", "docs", "*", "*.md"))
+	require.NoError(t, err)
+	require.Len(t, files, len(pages), "a resource or data source is not registered in the provider, or its page is missing")
 
 	for _, page := range pages {
 		data, err := os.ReadFile(filepath.Join("..", "..", "docs", page+".md"))

@@ -1,4 +1,4 @@
-package provider
+package unified_group
 
 import (
 	"context"
@@ -16,6 +16,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 
+	"github.com/folio-sec/terraform-provider-exchangeonline/internal/providerdata"
+	"github.com/folio-sec/terraform-provider-exchangeonline/internal/validate"
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/services/users_and_groups"
 )
 
@@ -26,36 +28,36 @@ const (
 )
 
 var (
-	_ resource.ResourceWithConfigure   = (*unifiedGroupSettingsResource)(nil)
-	_ resource.ResourceWithImportState = (*unifiedGroupSettingsResource)(nil)
-	_ resource.ResourceWithIdentity    = (*unifiedGroupSettingsResource)(nil)
-	_ resource.ResourceWithModifyPlan  = (*unifiedGroupSettingsResource)(nil)
+	_ resource.ResourceWithConfigure   = (*settingsResource)(nil)
+	_ resource.ResourceWithImportState = (*settingsResource)(nil)
+	_ resource.ResourceWithIdentity    = (*settingsResource)(nil)
+	_ resource.ResourceWithModifyPlan  = (*settingsResource)(nil)
 )
 
-type unifiedGroupSettingsResource struct {
-	updater unifiedGroupUpdater
+type settingsResource struct {
+	updater updater
 }
 
-type unifiedGroupIdentityModel struct {
+type settingsIdentityModel struct {
 	GroupID types.String `tfsdk:"group_id"`
 }
 
-type unifiedGroupSettingsModel struct {
+type settingsResourceModel struct {
 	ID      types.String `tfsdk:"id"`
 	GroupID types.String `tfsdk:"group_id"`
-	UnifiedGroupSettings
+	Settings
 	Timeouts timeouts.Value `tfsdk:"timeouts"`
 }
 
-func newUnifiedGroupSettingsResource() resource.Resource {
-	return &unifiedGroupSettingsResource{}
+func NewSettingsResource() resource.Resource {
+	return &settingsResource{updater: updater{timing: defaultTiming}}
 }
 
-func (r *unifiedGroupSettingsResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
+func (r *settingsResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_unified_group_settings"
 }
 
-func (r *unifiedGroupSettingsResource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+func (r *settingsResource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	attributes := map[string]schema.Attribute{
 		"id": schema.StringAttribute{
 			MarkdownDescription: "The same value as `group_id`.",
@@ -65,7 +67,7 @@ func (r *unifiedGroupSettingsResource) Schema(ctx context.Context, _ resource.Sc
 		"group_id": schema.StringAttribute{
 			MarkdownDescription: "The Entra object ID of the Microsoft 365 group. Changing this forces a new resource to be created.",
 			Required:            true,
-			Validators:          []validator.String{uuidValidator()},
+			Validators:          []validator.String{validate.UUID()},
 			PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
 		},
 		"timeouts": timeouts.Attributes(ctx, timeouts.Opts{Create: true, Read: true, Update: true}),
@@ -92,7 +94,7 @@ func (r *unifiedGroupSettingsResource) Schema(ctx context.Context, _ resource.Sc
 	}
 }
 
-func (r *unifiedGroupSettingsResource) IdentitySchema(_ context.Context, _ resource.IdentitySchemaRequest, resp *resource.IdentitySchemaResponse) {
+func (r *settingsResource) IdentitySchema(_ context.Context, _ resource.IdentitySchemaRequest, resp *resource.IdentitySchemaResponse) {
 	resp.IdentitySchema = identityschema.Schema{
 		Attributes: map[string]identityschema.Attribute{
 			"group_id": identityschema.StringAttribute{
@@ -103,18 +105,18 @@ func (r *unifiedGroupSettingsResource) IdentitySchema(_ context.Context, _ resou
 	}
 }
 
-func (r *unifiedGroupSettingsResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
-	if data := providerDataFrom(req.ProviderData, &resp.Diagnostics); data != nil {
-		r.updater = unifiedGroupUpdater{groups: data.client.UnifiedGroup, timing: data.timing}
+func (r *settingsResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
+	if data := providerdata.From(req.ProviderData, &resp.Diagnostics); data != nil {
+		r.updater.groups = data.Exchange.UnifiedGroup
 	}
 }
 
-func (r *unifiedGroupSettingsResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+func (r *settingsResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
 		return
 	}
 
-	var config, plan, state unifiedGroupSettingsModel
+	var config, plan, state settingsResourceModel
 	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -122,12 +124,12 @@ func (r *unifiedGroupSettingsResource) ModifyPlan(ctx context.Context, req resou
 		return
 	}
 
-	plan.UnifiedGroupSettings = planSideEffects(config.UnifiedGroupSettings, plan.UnifiedGroupSettings, state.UnifiedGroupSettings)
+	plan.Settings = planSideEffects(config.Settings, plan.Settings, state.Settings)
 	resp.Diagnostics.Append(resp.Plan.Set(ctx, &plan)...)
 }
 
-func (r *unifiedGroupSettingsResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var plan unifiedGroupSettingsModel
+func (r *settingsResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	var plan settingsResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -148,7 +150,7 @@ func (r *unifiedGroupSettingsResource) Create(ctx context.Context, req resource.
 		return
 	}
 
-	if parameters, changed := updateParameters(groupID, plan.UnifiedGroupSettings, UnifiedGroupSettings{}); changed {
+	if parameters, changed := updateParameters(groupID, plan.Settings, Settings{}); changed {
 		if changesAddressListVisibility(parameters) {
 			parameters.HiddenFromAddressListsEnabled = &group.HiddenFromAddressListsEnabled
 		}
@@ -164,11 +166,11 @@ func (r *unifiedGroupSettingsResource) Create(ctx context.Context, req resource.
 	plan.ID = plan.GroupID
 	plan.fillUnknown(group)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
-	resp.Diagnostics.Append(resp.Identity.Set(ctx, unifiedGroupIdentityModel{GroupID: plan.GroupID})...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, settingsIdentityModel{GroupID: plan.GroupID})...)
 }
 
-func (r *unifiedGroupSettingsResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
-	var state unifiedGroupSettingsModel
+func (r *settingsResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	var state settingsResourceModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -195,11 +197,11 @@ func (r *unifiedGroupSettingsResource) Read(ctx context.Context, req resource.Re
 	state.ID = state.GroupID
 	state.refresh(group)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
-	resp.Diagnostics.Append(resp.Identity.Set(ctx, unifiedGroupIdentityModel{GroupID: state.GroupID})...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, settingsIdentityModel{GroupID: state.GroupID})...)
 }
 
-func (r *unifiedGroupSettingsResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var config, plan, state unifiedGroupSettingsModel
+func (r *settingsResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	var config, plan, state settingsResourceModel
 	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -218,7 +220,7 @@ func (r *unifiedGroupSettingsResource) Update(ctx context.Context, req resource.
 	var group *users_and_groups.UnifiedGroupResponse
 	var warnings []warning
 	var err error
-	if parameters, changed := updateParameters(groupID, plan.UnifiedGroupSettings, state.UnifiedGroupSettings); changed {
+	if parameters, changed := updateParameters(groupID, plan.Settings, state.Settings); changed {
 		if changesAddressListVisibility(parameters) {
 			parameters.HiddenFromAddressListsEnabled = config.HiddenFromAddressListsEnabled.ValueBoolPointer()
 		}
@@ -244,25 +246,25 @@ func (r *unifiedGroupSettingsResource) Update(ctx context.Context, req resource.
 	plan.ID = plan.GroupID
 	plan.fillUnknown(group)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
-	resp.Diagnostics.Append(resp.Identity.Set(ctx, unifiedGroupIdentityModel{GroupID: plan.GroupID})...)
+	resp.Diagnostics.Append(resp.Identity.Set(ctx, settingsIdentityModel{GroupID: plan.GroupID})...)
 }
 
 // Delete does not change the group. Exchange has no "unset" for these settings, and
 // the values from before the creation can be outdated.
-func (r *unifiedGroupSettingsResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+func (r *settingsResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var groupID types.String
 	resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("group_id"), &groupID)...)
 	tflog.Info(ctx, "the Microsoft 365 group keeps its current settings", map[string]any{"group_id": groupID.ValueString()})
 }
 
-func (r *unifiedGroupSettingsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+func (r *settingsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	groupID := req.ID
 	if groupID == "" {
-		var identity unifiedGroupIdentityModel
+		var identity settingsIdentityModel
 		resp.Diagnostics.Append(req.Identity.Get(ctx, &identity)...)
 		groupID = identity.GroupID.ValueString()
 	}
-	if !uuidPattern.MatchString(groupID) {
+	if !validate.UUIDPattern.MatchString(groupID) {
 		resp.Diagnostics.AddError("Invalid import ID", "The import ID must be the Entra object ID of the group, in lowercase.")
 		return
 	}

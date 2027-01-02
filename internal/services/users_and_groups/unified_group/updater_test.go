@@ -1,4 +1,4 @@
-package provider
+package unified_group
 
 import (
 	"context"
@@ -73,9 +73,9 @@ func (s *stubGroups) Update(_ context.Context, p users_and_groups.UnifiedGroupRe
 	return s.messages, err
 }
 
-func newStub() (*stubGroups, *unifiedGroupUpdater) {
+func newStub() (*stubGroups, *updater) {
 	s := &stubGroups{group: users_and_groups.UnifiedGroupResponse{ExternalDirectoryObjectId: "id", Alias: "old"}}
-	return s, &unifiedGroupUpdater{groups: s, timing: timing{pollInterval: time.Millisecond, aliasSettlePeriod: 50 * time.Millisecond}}
+	return s, &updater{groups: s, timing: timing{pollInterval: time.Millisecond, aliasSettlePeriod: 50 * time.Millisecond}}
 }
 
 func aliasParameters() users_and_groups.UnifiedGroupRequestUpdateParameters {
@@ -215,6 +215,24 @@ func TestUpdater_settleAlias(t *testing.T) {
 		return &types.MultiFormatTime{Time: time.Now().Add(-age)}
 	}
 
+	// watch ends the watching at the given read, so that the tests do not depend on
+	// the number of reads within a period. It adds a warning about the timeout.
+	watch := func(t *testing.T, s *stubGroups, u *updater, end int, onGet func(call int, g *users_and_groups.UnifiedGroupResponse)) context.Context {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		t.Cleanup(cancel)
+		u.timing.aliasSettlePeriod = time.Hour
+		s.group.WhenCreatedUTC = created(0)
+		s.onGet = func(call int, g *users_and_groups.UnifiedGroupResponse) {
+			if onGet != nil {
+				onGet(call, g)
+			}
+			if call == end {
+				cancel()
+			}
+		}
+		return ctx
+	}
+
 	t.Run("a new group without a configured alias is not watched", func(t *testing.T) {
 		s, u := newStub()
 		s.group.WhenCreatedUTC = created(0)
@@ -231,33 +249,31 @@ func TestUpdater_settleAlias(t *testing.T) {
 	})
 	t.Run("sets the alias again", func(t *testing.T) {
 		s, u := newStub()
-		s.group.WhenCreatedUTC = created(0)
-		s.onGet = func(call int, g *users_and_groups.UnifiedGroupResponse) {
+		ctx := watch(t, s, u, 6, func(call int, g *users_and_groups.UnifiedGroupResponse) {
 			if call == 4 {
 				g.Alias = "old"
 			}
-		}
+		})
 		// The group can be missing on another server when the alias is set again.
 		s.updates = []error{nil, errMissing, nil}
 		s.messages = []string{"careful"}
-		group, warnings, err := u.update(context.Background(), aliasParameters(), true)
+		group, warnings, err := u.update(ctx, aliasParameters(), true)
 		require.NoError(t, err)
 		require.Equal(t, "new", group.Alias)
 		require.Equal(t, 3, s.setCalls)
-		require.Len(t, warnings, 2, "warnings of both updates are kept")
+		require.Len(t, warnings, 3, "the warnings of both updates are kept, and one is about the end")
 	})
 	t.Run("keeps other changes when the alias is set again", func(t *testing.T) {
 		s, u := newStub()
-		s.group.WhenCreatedUTC = created(0)
-		s.onGet = func(call int, g *users_and_groups.UnifiedGroupResponse) {
+		ctx := watch(t, s, u, 6, func(call int, g *users_and_groups.UnifiedGroupResponse) {
 			if call == 4 {
 				g.Alias, g.HiddenFromAddressListsEnabled = "old", true
 			}
-		}
+		})
 		parameters, hidden, clients, address := aliasParameters(), false, true, ""
 		parameters.HiddenFromAddressListsEnabled, parameters.HiddenFromExchangeClientsEnabled = &hidden, &clients
 		parameters.PrimarySmtpAddress = &address
-		group, _, err := u.update(context.Background(), parameters, true)
+		group, _, err := u.update(ctx, parameters, true)
 		require.NoError(t, err)
 		require.Equal(t, 2, s.setCalls)
 		require.Equal(t, "new", group.Alias)
@@ -268,16 +284,17 @@ func TestUpdater_settleAlias(t *testing.T) {
 	})
 	t.Run("tolerates a missing group", func(t *testing.T) {
 		s, u := newStub()
-		s.group.WhenCreatedUTC = created(0)
+		ctx := watch(t, s, u, 3, nil)
 		s.gets = []error{nil, errMissing, nil}
-		_, _, err := u.update(context.Background(), aliasParameters(), true)
+		_, _, err := u.update(ctx, aliasParameters(), true)
 		require.NoError(t, err)
+		require.Equal(t, 3, s.getCalls)
 	})
 	t.Run("fails for other errors", func(t *testing.T) {
 		s, u := newStub()
-		s.group.WhenCreatedUTC = created(0)
+		ctx := watch(t, s, u, 3, nil)
 		s.gets = []error{nil, errFatal}
-		_, _, err := u.update(context.Background(), aliasParameters(), true)
+		_, _, err := u.update(ctx, aliasParameters(), true)
 		require.ErrorIs(t, err, errFatal)
 	})
 	t.Run("a timeout is only a warning", func(t *testing.T) {
@@ -321,4 +338,7 @@ func TestDefaultTiming(t *testing.T) {
 	require.GreaterOrEqual(t, defaultTiming.aliasSettlePeriod, 30*time.Second)
 	require.GreaterOrEqual(t, defaultTiming.dataSourceWait, 20*time.Second)
 	require.GreaterOrEqual(t, defaultTiming.pollInterval, time.Second, "do not flood the service")
+
+	require.Equal(t, defaultTiming, NewSettingsResource().(*settingsResource).updater.timing)
+	require.Equal(t, defaultTiming, NewDataSource().(*groupDataSource).updater.timing)
 }

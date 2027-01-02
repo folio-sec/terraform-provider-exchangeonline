@@ -1,21 +1,19 @@
-package provider
+package unified_group
 
 import (
-	"encoding/json"
 	"fmt"
 	"html"
-	"io"
-	"net/http"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/hashicorp/terraform-plugin-framework/providerserver"
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/stretchr/testify/require"
 
-	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange"
+	"github.com/folio-sec/terraform-provider-exchangeonline/internal/testutil"
 )
 
 const testGroupID = "11111111-2222-3333-4444-555555555555"
@@ -52,36 +50,14 @@ func newFakeExchange() *fakeExchange {
 	return f
 }
 
-func (f *fakeExchange) RoundTrip(r *http.Request) (*http.Response, error) {
+func (f *fakeExchange) handle(cmdlet string, p map[string]any) (int, map[string]any) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	var body struct {
-		CmdletInput struct {
-			CmdletName string
-			Parameters map[string]any
-		}
-	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		return nil, err
-	}
-	status, response := f.handle(body.CmdletInput.CmdletName, body.CmdletInput.Parameters)
-	data, err := json.Marshal(response)
-	if err != nil {
-		return nil, err
-	}
-	return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(string(data))), Request: r}, nil
-}
-
-func cmdletError(exception, message string) map[string]any {
-	return map[string]any{"error": map[string]any{"message": "Error executing cmdlet", "details": []any{map[string]any{"message": "|" + exception + "|" + message}}}}
-}
-
-func (f *fakeExchange) handle(cmdlet string, p map[string]any) (int, map[string]any) {
 	identity := p["Identity"]
 	if f.notFound > 0 || f.group == nil || (identity != testGroupID && !strings.EqualFold(fmt.Sprint(identity), fmt.Sprint(f.group["Alias"])) && identity != f.group["PrimarySmtpAddress"] && identity != f.group["DisplayName"]) {
 		f.notFound--
-		return 404, cmdletError("Microsoft.Exchange.Configuration.Tasks.ManagementObjectNotFoundException", "couldn't be found")
+		return 404, testutil.CmdletError("Microsoft.Exchange.Configuration.Tasks.ManagementObjectNotFoundException", "couldn't be found")
 	}
 
 	switch cmdlet {
@@ -90,7 +66,7 @@ func (f *fakeExchange) handle(cmdlet string, p map[string]any) (int, map[string]
 			status := f.getStatus[0]
 			f.getStatus = f.getStatus[1:]
 			if status == 404 {
-				return status, cmdletError("Microsoft.Exchange.Configuration.Tasks.ManagementObjectNotFoundException", "couldn't be found")
+				return status, testutil.CmdletError("Microsoft.Exchange.Configuration.Tasks.ManagementObjectNotFoundException", "couldn't be found")
 			}
 			if status != 0 {
 				return status, map[string]any{}
@@ -105,7 +81,7 @@ func (f *fakeExchange) handle(cmdlet string, p map[string]any) (int, map[string]
 	case "Set-UnifiedGroup":
 		if f.notReady > 0 {
 			f.notReady--
-			return 500, cmdletError("Microsoft.Exchange.Configuration.Tasks.TaskException", "We failed to update the unified group. Please try again later.")
+			return 500, testutil.CmdletError("Microsoft.Exchange.Configuration.Tasks.TaskException", "We failed to update the unified group. Please try again later.")
 		}
 		f.sets = append(f.sets, p)
 		if v, ok := p["HiddenFromExchangeClientsEnabled"]; ok && v != f.group["HiddenFromExchangeClientsEnabled"] {
@@ -129,7 +105,7 @@ func (f *fakeExchange) handle(cmdlet string, p map[string]any) (int, map[string]
 					"1 GB":      "1 GB (1,073,741,824 bytes)",
 				}[value.(string)]
 				if !ok {
-					return 400, cmdletError("ParameterBindingException", "the fake does not know this size")
+					return 400, testutil.CmdletError("ParameterBindingException", "the fake does not know this size")
 				}
 				f.group[name] = size
 			case "PrimarySmtpAddress":
@@ -175,9 +151,8 @@ func (f *fakeExchange) factories(t *testing.T) map[string]func() (tfprotov6.Prov
 
 func (f *fakeExchange) factoriesWithTiming(t *testing.T, timing timing) map[string]func() (tfprotov6.ProviderServer, error) {
 	t.Helper()
-	client, err := exchange.NewExchangeOnlineClientForTest(&http.Client{Transport: f})
-	require.NoError(t, err)
-	return map[string]func() (tfprotov6.ProviderServer, error){
-		"exchangeonline": providerserver.NewProtocol6WithError(&exchangeOnlineProvider{version: "test", data: &providerData{client: client, timing: timing}}),
-	}
+	return testutil.Factories(t, f.handle,
+		[]func() resource.Resource{func() resource.Resource { return &settingsResource{updater: updater{timing: timing}} }},
+		[]func() datasource.DataSource{func() datasource.DataSource { return &groupDataSource{updater: updater{timing: timing}} }},
+	)
 }

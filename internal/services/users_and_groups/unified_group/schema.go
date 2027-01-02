@@ -1,4 +1,4 @@
-package provider
+package unified_group
 
 import (
 	"fmt"
@@ -11,20 +11,15 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+
+	"github.com/folio-sec/terraform-provider-exchangeonline/internal/validate"
 )
 
-var (
-	uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-	// mailTipMarkup matches what Exchange removes or rewrites: markup, line breaks
-	// and surrounding white space. The value could never be confirmed.
-	mailTipMarkup = regexp.MustCompile(`<[A-Za-z/!?]|[\r\n\t]|^\s|\s$`)
-)
+// mailTipMarkup matches what Exchange removes or rewrites: markup, line breaks
+// and surrounding white space. The value could never be confirmed.
+var mailTipMarkup = regexp.MustCompile(`<[A-Za-z/!?]|[\r\n\t]|^\s|\s$`)
 
-func uuidValidator() validator.String {
-	return stringvalidator.RegexMatches(uuidPattern, "must be a lowercase UUID")
-}
-
-var unifiedGroupBoolDescriptions = map[string]string{
+var boolDescriptions = map[string]string{
 	"always_subscribe_members_to_calendar_events": "Whether new members are subscribed to calendar events.",
 	"auto_subscribe_new_members":                  "Whether new members are subscribed to conversations and calendar events.",
 	"calendar_member_read_only":                   "Whether members have read-only access to the group calendar.",
@@ -41,7 +36,7 @@ type stringSetting struct {
 	validators  []validator.String
 }
 
-func unifiedGroupStringSettings() map[string]stringSetting {
+func stringSettings() map[string]stringSetting {
 	size := []validator.String{stringvalidator.RegexMatches(sizePattern, "must be a whole number followed by B, KB, MB or GB, or unlimited")}
 	settings := map[string]stringSetting{
 		"alias": {
@@ -56,8 +51,8 @@ func unifiedGroupStringSettings() map[string]stringSetting {
 			description: "The text shown to senders. An empty string removes it. Markup, HTML entities, line breaks and surrounding white space are not supported.",
 			validators: []validator.String{
 				stringvalidator.UTF8LengthAtMost(175),
-				rejecting{check: mailTipMarkup.MatchString, message: "must not contain markup, line breaks, tabs or surrounding white space"},
-				rejecting{check: hasHTMLEntity, message: "must not contain HTML entities such as &amp;, write the character itself"},
+				validate.Rejecting{Check: mailTipMarkup.MatchString, Message: "must not contain markup, line breaks, tabs or surrounding white space"},
+				validate.Rejecting{Check: hasHTMLEntity, Message: "must not contain HTML entities such as &amp;, write the character itself"},
 			},
 		},
 		"max_send_size":    {description: "The maximum size of messages sent by the group, for example `35MB` or `unlimited`.", validators: size},
@@ -76,7 +71,7 @@ func unifiedGroupStringSettings() map[string]stringSetting {
 // defaults. A default would overwrite settings that are managed elsewhere, for
 // example by azuread_group.
 func addSettingsResourceAttributes(attributes map[string]schema.Attribute) {
-	for name, description := range unifiedGroupBoolDescriptions {
+	for name, description := range boolDescriptions {
 		attributes[name] = schema.BoolAttribute{
 			MarkdownDescription: description,
 			Optional:            true,
@@ -84,7 +79,7 @@ func addSettingsResourceAttributes(attributes map[string]schema.Attribute) {
 			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 		}
 	}
-	for name, setting := range unifiedGroupStringSettings() {
+	for name, setting := range stringSettings() {
 		attributes[name] = schema.StringAttribute{
 			MarkdownDescription: setting.description,
 			Optional:            true,
@@ -96,10 +91,10 @@ func addSettingsResourceAttributes(attributes map[string]schema.Attribute) {
 }
 
 func addSettingsDataSourceAttributes(attributes map[string]datasourceschema.Attribute) {
-	for name, description := range unifiedGroupBoolDescriptions {
+	for name, description := range boolDescriptions {
 		attributes[name] = datasourceschema.BoolAttribute{MarkdownDescription: description, Computed: true}
 	}
-	for name, setting := range unifiedGroupStringSettings() {
+	for name, setting := range stringSettings() {
 		attributes[name] = datasourceschema.StringAttribute{MarkdownDescription: setting.description, Computed: true}
 	}
 }

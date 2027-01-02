@@ -1,4 +1,4 @@
-package provider
+package unified_group
 
 import (
 	"encoding/json"
@@ -11,15 +11,15 @@ import (
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/services/users_and_groups"
 )
 
-// settingFields returns the attribute name of every field of UnifiedGroupSettings.
+// settingFields returns the attribute name of every field of Settings.
 func settingFields() []reflect.StructField {
-	return reflect.VisibleFields(reflect.TypeFor[UnifiedGroupSettings]())
+	return reflect.VisibleFields(reflect.TypeFor[Settings]())
 }
 
-func TestUnifiedGroupSettings_fieldLists(t *testing.T) {
-	var s UnifiedGroupSettings
+func TestSettings_fieldLists(t *testing.T) {
+	var s Settings
 	require.Equal(t, len(settingFields()), len(s.strings())+len(s.bools()))
-	require.Equal(t, len(settingFields()), len(unifiedGroupBoolDescriptions)+len(unifiedGroupStringSettings()))
+	require.Equal(t, len(settingFields()), len(boolDescriptions)+len(stringSettings()))
 }
 
 // wireNames maps every attribute to its name in requests and responses. It is
@@ -65,7 +65,7 @@ func TestEveryAttribute(t *testing.T) {
 			require.Contains(t, wireNames, name)
 			request, response := wireNames[name][0], wireNames[name][1]
 
-			var plan UnifiedGroupSettings
+			var plan Settings
 			var value any
 			switch v := reflect.ValueOf(&plan).Elem().FieldByIndex(field.Index).Addr().Interface().(type) {
 			case *types.String:
@@ -74,7 +74,7 @@ func TestEveryAttribute(t *testing.T) {
 				*v, value = types.BoolValue(true), true
 			}
 
-			p, changed := updateParameters("id", plan, UnifiedGroupSettings{})
+			p, changed := updateParameters("id", plan, Settings{})
 			require.True(t, changed)
 			data, err := json.Marshal(p)
 			require.NoError(t, err)
@@ -90,7 +90,7 @@ func TestEveryAttribute(t *testing.T) {
 			require.NoError(t, json.Unmarshal(data, &group))
 			require.Empty(t, pendingParameters(p, &group))
 
-			var got, want UnifiedGroupSettings
+			var got, want Settings
 			want.refresh(&users_and_groups.UnifiedGroupResponse{})
 			reflect.ValueOf(&want).Elem().FieldByIndex(field.Index).Set(reflect.ValueOf(plan).FieldByIndex(field.Index))
 			got.refresh(&group)
@@ -103,35 +103,35 @@ func TestEveryAttribute(t *testing.T) {
 }
 
 func TestUpdateParameters_skipsNullAndUnknown(t *testing.T) {
-	plan := UnifiedGroupSettings{Alias: types.StringUnknown(), AutoSubscribeNewMembers: types.BoolUnknown(), MaxSendSize: types.StringNull()}
-	p, changed := updateParameters("id", plan, UnifiedGroupSettings{})
+	plan := Settings{Alias: types.StringUnknown(), AutoSubscribeNewMembers: types.BoolUnknown(), MaxSendSize: types.StringNull()}
+	p, changed := updateParameters("id", plan, Settings{})
 	require.False(t, changed)
 	require.Equal(t, users_and_groups.UnifiedGroupRequestUpdateParameters{Identity: "id"}, p)
 }
 
 func TestPlanSideEffects(t *testing.T) {
 	yes, no := types.BoolValue(true), types.BoolValue(false)
-	state := UnifiedGroupSettings{
+	state := Settings{
 		Alias: types.StringValue("a"), PrimarySmtpAddress: types.StringValue("a@example.com"),
 		HiddenFromAddressListsEnabled: no, HiddenFromExchangeClientsEnabled: no,
 		SubscriptionEnabled: yes, AutoSubscribeNewMembers: no, AlwaysSubscribeMembersToCalendarEvents: no,
 	}
 
 	t.Run("nothing changes", func(t *testing.T) {
-		require.Equal(t, state, planSideEffects(UnifiedGroupSettings{}, state, state))
+		require.Equal(t, state, planSideEffects(Settings{}, state, state))
 	})
 	t.Run("the address can follow the alias unless configured", func(t *testing.T) {
 		plan := state
 		plan.Alias = types.StringValue("b")
-		require.True(t, planSideEffects(UnifiedGroupSettings{}, plan, state).PrimarySmtpAddress.IsUnknown())
-		require.Equal(t, state.PrimarySmtpAddress, planSideEffects(UnifiedGroupSettings{PrimarySmtpAddress: state.PrimarySmtpAddress}, plan, state).PrimarySmtpAddress)
+		require.True(t, planSideEffects(Settings{}, plan, state).PrimarySmtpAddress.IsUnknown())
+		require.Equal(t, state.PrimarySmtpAddress, planSideEffects(Settings{PrimarySmtpAddress: state.PrimarySmtpAddress}, plan, state).PrimarySmtpAddress)
 	})
 	t.Run("subscription settings affect each other unless configured", func(t *testing.T) {
-		settings := func(s *UnifiedGroupSettings) []*types.Bool {
+		settings := func(s *Settings) []*types.Bool {
 			return []*types.Bool{&s.SubscriptionEnabled, &s.AutoSubscribeNewMembers, &s.AlwaysSubscribeMembersToCalendarEvents}
 		}
 		for changed := range 3 {
-			plan, config := state, UnifiedGroupSettings{}
+			plan, config := state, Settings{}
 			value := types.BoolValue(!settings(&plan)[changed].ValueBool())
 			*settings(&plan)[changed], *settings(&config)[changed] = value, value
 
@@ -150,7 +150,7 @@ func TestPlanSideEffects(t *testing.T) {
 }
 
 func TestFillUnknown(t *testing.T) {
-	s := UnifiedGroupSettings{Alias: types.StringValue("planned"), MailTip: types.StringUnknown(), ConnectorsEnabled: types.BoolUnknown(), SubscriptionEnabled: types.BoolValue(false)}
+	s := Settings{Alias: types.StringValue("planned"), MailTip: types.StringUnknown(), ConnectorsEnabled: types.BoolUnknown(), SubscriptionEnabled: types.BoolValue(false)}
 	s.fillUnknown(&users_and_groups.UnifiedGroupResponse{Alias: "remote", ConnectorsEnabled: true, SubscriptionEnabled: true})
 	require.Equal(t, types.StringValue("planned"), s.Alias)
 	require.Equal(t, types.StringValue(""), s.MailTip)
@@ -159,7 +159,7 @@ func TestFillUnknown(t *testing.T) {
 }
 
 func TestRefresh_keepsNotation(t *testing.T) {
-	s := UnifiedGroupSettings{PrimarySmtpAddress: types.StringValue("A@example.com"), MaxSendSize: types.StringValue("1024 KB"), MaxReceiveSize: types.StringValue("1MB")}
+	s := Settings{PrimarySmtpAddress: types.StringValue("A@example.com"), MaxSendSize: types.StringValue("1024 KB"), MaxReceiveSize: types.StringValue("1MB")}
 	s.refresh(&users_and_groups.UnifiedGroupResponse{PrimarySmtpAddress: "a@example.com", MaxSendSize: "1 MB (1,048,576 bytes)", MaxReceiveSize: "2 MB (2,097,152 bytes)"})
 	require.Equal(t, "A@example.com", s.PrimarySmtpAddress.ValueString())
 	require.Equal(t, "1024 KB", s.MaxSendSize.ValueString())

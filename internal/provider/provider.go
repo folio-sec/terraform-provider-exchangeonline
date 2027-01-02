@@ -5,12 +5,13 @@ import (
 	"os"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
-	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/provider/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
+	"github.com/folio-sec/terraform-provider-exchangeonline/internal/providerdata"
+	"github.com/folio-sec/terraform-provider-exchangeonline/internal/services/users_and_groups/unified_group"
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange"
 )
 
@@ -18,13 +19,6 @@ var _ provider.Provider = (*exchangeOnlineProvider)(nil)
 
 type exchangeOnlineProvider struct {
 	version string
-	// data replaces the data built from the configuration in unit tests.
-	data *providerData
-}
-
-type providerData struct {
-	client *exchange.ExchangeOnlineClient
-	timing timing
 }
 
 type providerModel struct {
@@ -110,12 +104,6 @@ func (p *exchangeOnlineProvider) Schema(_ context.Context, _ provider.SchemaRequ
 }
 
 func (p *exchangeOnlineProvider) Configure(ctx context.Context, req provider.ConfigureRequest, resp *provider.ConfigureResponse) {
-	if p.data != nil {
-		resp.ResourceData = p.data
-		resp.DataSourceData = p.data
-		return
-	}
-
 	var config providerModel
 	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
@@ -133,31 +121,19 @@ func (p *exchangeOnlineProvider) Configure(ctx context.Context, req provider.Con
 		return
 	}
 
-	data := &providerData{client: client, timing: defaultTiming}
+	data := &providerdata.Data{Exchange: client}
 	resp.ResourceData = data
 	resp.DataSourceData = data
 }
 
 func (p *exchangeOnlineProvider) Resources(context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
-		newUnifiedGroupSettingsResource,
+		unified_group.NewSettingsResource,
 	}
 }
 
 func (p *exchangeOnlineProvider) DataSources(context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
-		newUnifiedGroupDataSource,
+		unified_group.NewDataSource,
 	}
-}
-
-// providerDataFrom returns the data passed by Configure, or nil before the provider is configured.
-func providerDataFrom(data any, diags *diag.Diagnostics) *providerData {
-	if data == nil {
-		return nil
-	}
-	result, ok := data.(*providerData)
-	if !ok {
-		diags.AddError("Unexpected provider data", "This is a bug in the provider.")
-	}
-	return result
 }

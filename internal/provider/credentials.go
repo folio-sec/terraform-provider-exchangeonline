@@ -11,6 +11,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+
+	"github.com/folio-sec/terraform-provider-exchangeonline/internal/validate"
 )
 
 func (m providerModel) credentials(getenv func(string) string, diags *diag.Diagnostics) auth.Credentials {
@@ -110,7 +112,7 @@ func (m providerModel) credentials(getenv func(string) string, diags *diag.Diagn
 	if credentials.TenantID == "" {
 		diags.AddAttributeError(path.Root("tenant_id"), "Missing provider configuration",
 			"Set tenant_id or the ENTRA_TENANT_ID environment variable.")
-	} else if !uuidPattern.MatchString(strings.ToLower(credentials.TenantID)) {
+	} else if !validate.UUIDPattern.MatchString(strings.ToLower(credentials.TenantID)) {
 		diags.AddAttributeError(path.Root("tenant_id"), "Invalid provider configuration",
 			"The tenant ID must be a UUID. A domain name is not supported.")
 	}

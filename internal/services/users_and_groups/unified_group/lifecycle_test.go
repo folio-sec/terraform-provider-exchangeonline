@@ -1,4 +1,4 @@
-package provider
+package unified_group
 
 import (
 	"regexp"
@@ -36,7 +36,7 @@ func check(pairs ...string) resource.TestCheckFunc {
 	return resource.ComposeAggregateTestCheckFunc(checks...)
 }
 
-func TestUnifiedGroupSettings_lifecycle(t *testing.T) {
+func TestSettings_lifecycle(t *testing.T) {
 	t.Parallel()
 	f := newFakeExchange()
 	resource.UnitTest(t, resource.TestCase{
@@ -94,7 +94,7 @@ func TestUnifiedGroupSettings_lifecycle(t *testing.T) {
 	require.Equal(t, "renamed", f.group["Alias"], "destroy must not change the group")
 }
 
-func TestUnifiedGroupSettings_hiddenSettings(t *testing.T) {
+func TestSettings_hiddenSettings(t *testing.T) {
 	t.Parallel()
 	f := newFakeExchange()
 	resource.UnitTest(t, resource.TestCase{
@@ -129,7 +129,7 @@ func TestUnifiedGroupSettings_hiddenSettings(t *testing.T) {
 	})
 }
 
-func TestUnifiedGroupSettings_newGroup(t *testing.T) {
+func TestSettings_newGroup(t *testing.T) {
 	t.Parallel()
 	f := newFakeExchange()
 	f.notFound, f.notReady, f.resetAliasAfter = 3, 2, 4
@@ -144,7 +144,7 @@ func TestUnifiedGroupSettings_newGroup(t *testing.T) {
 	require.Len(t, f.sets, 2, "the alias must be set again after it was reset")
 }
 
-func TestUnifiedGroupSettings_deletedGroup(t *testing.T) {
+func TestSettings_deletedGroup(t *testing.T) {
 	t.Parallel()
 	f := newFakeExchange()
 	resource.UnitTest(t, resource.TestCase{
@@ -167,7 +167,7 @@ func TestUnifiedGroupSettings_deletedGroup(t *testing.T) {
 	})
 }
 
-func TestUnifiedGroupSettings_validation(t *testing.T) {
+func TestSettings_validation(t *testing.T) {
 	t.Parallel()
 	f := newFakeExchange()
 	factories := f.factories(t)
@@ -187,7 +187,7 @@ func TestUnifiedGroupSettings_validation(t *testing.T) {
 	require.Empty(t, f.sets)
 }
 
-func TestUnifiedGroupDataSource(t *testing.T) {
+func TestDataSource(t *testing.T) {
 	t.Parallel()
 	f := newFakeExchange()
 	name := "data.exchangeonline_unified_group.test"
@@ -214,7 +214,7 @@ func TestUnifiedGroupDataSource(t *testing.T) {
 	resource.UnitTest(t, resource.TestCase{ProtoV6ProviderFactories: f.factories(t), Steps: steps})
 }
 
-func TestUnifiedGroupSettings_changeDuringApply(t *testing.T) {
+func TestSettings_changeDuringApply(t *testing.T) {
 	t.Parallel()
 	f := newFakeExchange()
 	resource.UnitTest(t, resource.TestCase{
@@ -236,7 +236,7 @@ func TestUnifiedGroupSettings_changeDuringApply(t *testing.T) {
 	})
 }
 
-func TestUnifiedGroupSettings_errorsWhileAliasIsWatched(t *testing.T) {
+func TestSettings_errorsWhileAliasIsWatched(t *testing.T) {
 	t.Parallel()
 	f := newFakeExchange()
 	f.group["WhenCreatedUTC"] = time.Now().Add(time.Hour).UTC().Format("2006-01-02T15:04:05.0000000Z")
@@ -248,7 +248,7 @@ func TestUnifiedGroupSettings_errorsWhileAliasIsWatched(t *testing.T) {
 	require.Empty(t, f.getStatus)
 }
 
-func TestUnifiedGroupSettings_unconfirmedValue(t *testing.T) {
+func TestSettings_unconfirmedValue(t *testing.T) {
 	t.Parallel()
 	f := newFakeExchange()
 	f.onSet = func(group map[string]any) { group["CustomAttribute3"] = "rewritten" }
@@ -261,7 +261,7 @@ func TestUnifiedGroupSettings_unconfirmedValue(t *testing.T) {
 	})
 }
 
-func TestUnifiedGroupSettings_wrongGroup(t *testing.T) {
+func TestSettings_wrongGroup(t *testing.T) {
 	t.Parallel()
 	f := newFakeExchange()
 	f.group["ExternalDirectoryObjectId"] = "99999999-2222-3333-4444-555555555555"
@@ -272,7 +272,7 @@ func TestUnifiedGroupSettings_wrongGroup(t *testing.T) {
 	require.Empty(t, f.sets)
 }
 
-func TestUnifiedGroupSettings_importBlock(t *testing.T) {
+func TestSettings_importBlock(t *testing.T) {
 	t.Parallel()
 	f := newFakeExchange()
 	step := func(kind resource.ImportStateKind) resource.TestStep {
@@ -301,7 +301,7 @@ func TestUnifiedGroupSettings_importBlock(t *testing.T) {
 	})
 }
 
-func TestUnifiedGroupSettings_importInvalidIdentity(t *testing.T) {
+func TestSettings_importInvalidIdentity(t *testing.T) {
 	t.Parallel()
 	f := newFakeExchange()
 	resource.UnitTest(t, resource.TestCase{
@@ -314,7 +314,7 @@ func TestUnifiedGroupSettings_importInvalidIdentity(t *testing.T) {
 	})
 }
 
-func TestUnifiedGroupSettings_importInvalidID(t *testing.T) {
+func TestSettings_importInvalidID(t *testing.T) {
 	t.Parallel()
 	f := newFakeExchange()
 	resource.UnitTest(t, resource.TestCase{
@@ -327,7 +327,7 @@ func TestUnifiedGroupSettings_importInvalidID(t *testing.T) {
 }
 
 // Without settings the resource only reads the group.
-func TestUnifiedGroupSettings_empty(t *testing.T) {
+func TestSettings_empty(t *testing.T) {
 	t.Parallel()
 	f := newFakeExchange()
 	resource.UnitTest(t, resource.TestCase{
@@ -337,7 +337,7 @@ func TestUnifiedGroupSettings_empty(t *testing.T) {
 	require.Empty(t, f.sets)
 }
 
-func TestUnifiedGroupSettings_sideEffects(t *testing.T) {
+func TestSettings_sideEffects(t *testing.T) {
 	t.Parallel()
 	f := newFakeExchange()
 	resource.UnitTest(t, resource.TestCase{
@@ -360,7 +360,7 @@ func TestUnifiedGroupSettings_sideEffects(t *testing.T) {
 }
 
 // The case of an address and the notation of a size are not differences.
-func TestUnifiedGroupSettings_equivalentValues(t *testing.T) {
+func TestSettings_equivalentValues(t *testing.T) {
 	t.Parallel()
 	f := newFakeExchange()
 	config := settingsConfig("primary_smtp_address = \"Example@Example.com\"\nmax_receive_size = \"Unlimited\"\nmax_send_size = \"1 GB\"")
@@ -374,7 +374,7 @@ func TestUnifiedGroupSettings_equivalentValues(t *testing.T) {
 	})
 }
 
-func TestUnifiedGroupSettings_unknownValues(t *testing.T) {
+func TestSettings_unknownValues(t *testing.T) {
 	t.Parallel()
 	f := newFakeExchange()
 	config := func(v string) string {
@@ -390,7 +390,7 @@ func TestUnifiedGroupSettings_unknownValues(t *testing.T) {
 	})
 }
 
-func TestUnifiedGroupDataSource_newGroup(t *testing.T) {
+func TestDataSource_newGroup(t *testing.T) {
 	t.Parallel()
 	f := newFakeExchange()
 	f.notFound = 3
