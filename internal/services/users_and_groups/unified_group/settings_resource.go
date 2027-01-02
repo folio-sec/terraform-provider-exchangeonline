@@ -75,7 +75,7 @@ func (r *settingsResource) Schema(ctx context.Context, _ resource.SchemaRequest,
 	addSettingsResourceAttributes(attributes)
 
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages the Exchange Online settings of an existing Microsoft 365 group.\n\n" +
+		MarkdownDescription: "Manages the Exchange Online settings of an existing Microsoft 365 group, for example one created with `exchangeonline_unified_group` or `azuread_group`.\n\n" +
 			"Settings that are not configured are left unchanged. Destroying this resource does not change the group.\n\n" +
 			"~> Use only one `exchangeonline_unified_group_settings` per group.\n\n" +
 			"## Use with `azuread_group`\n\n" +
@@ -260,6 +260,10 @@ func (r *settingsResource) Delete(ctx context.Context, req resource.DeleteReques
 }
 
 func (r *settingsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	importGroupID(ctx, req, resp)
+}
+
+func importGroupID(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	groupID := req.ID
 	if groupID == "" {
 		var identity settingsIdentityModel

@@ -151,7 +151,7 @@ func (f *fakeExchange) factories(t *testing.T) map[string]func() (tfprotov6.Prov
 
 func (f *fakeExchange) factoriesWithTiming(t *testing.T, timing timing) map[string]func() (tfprotov6.ProviderServer, error) {
 	t.Helper()
-	return testutil.Factories(t, f.handle,
+	return testutil.Factories(t, f.handle, nil,
 		[]func() resource.Resource{func() resource.Resource { return &settingsResource{updater: updater{timing: timing}} }},
 		[]func() datasource.DataSource{func() datasource.DataSource { return &groupDataSource{updater: updater{timing: timing}} }},
 	)

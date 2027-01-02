@@ -5,10 +5,12 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange"
+	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/graph"
 )
 
 type Data struct {
 	Exchange *exchange.ExchangeOnlineClient
+	Groups   *graph.GroupManager
 }
 
 // From returns the data passed by Configure, or nil before the provider is configured.

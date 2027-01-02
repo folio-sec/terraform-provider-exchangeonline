@@ -3,12 +3,12 @@
 page_title: "exchangeonline_unified_group_settings Resource - exchangeonline"
 subcategory: "Users and Groups"
 description: |-
-  Manages the Exchange Online settings of an existing Microsoft 365 group.
+  Manages the Exchange Online settings of an existing Microsoft 365 group, for example one created with exchangeonline_unified_group or azuread_group.
 ---
 
 # exchangeonline_unified_group_settings (Resource)
 
-Manages the Exchange Online settings of an existing Microsoft 365 group.
+Manages the Exchange Online settings of an existing Microsoft 365 group, for example one created with `exchangeonline_unified_group` or `azuread_group`.
 
 Settings that are not configured are left unchanged. Destroying this resource does not change the group.
 

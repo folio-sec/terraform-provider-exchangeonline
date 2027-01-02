@@ -19,6 +19,7 @@ Fix what the linter reports. Do not relax `.golangci.yml` and do not add `//noli
 
 - `sdk/exchange/command`: runs cmdlets over HTTP. Errors, retries and headers belong here.
 - `sdk/exchange/services/<category>`: one manager per kind of object. The categories are those of the [Exchange PowerShell documentation](https://learn.microsoft.com/en-us/powershell/module/exchangepowershell/).
+- `sdk/graph`: what Exchange cannot do itself, such as creating groups. A thin wrapper around `go-azure-sdk/microsoft-graph`, which handles retries.
 - `internal/provider`: provider configuration, credentials and the list of resources and data sources.
 - `internal/services/<category>/<object>`: one package per object, with the same categories as the SDK. `users_and_groups/unified_group` is the reference for new ones:
 
@@ -31,7 +32,7 @@ Fix what the linter reports. Do not relax `.golangci.yml` and do not add `//noli
 
 - `internal/providerdata`: what the provider passes to them. A separate package, because `internal/provider` imports the services.
 - `internal/poll`, `internal/validate`: helpers that are not specific to an object.
-- `internal/testutil`: runs resources through Terraform against a fake service.
+- `internal/testutil`: runs resources through Terraform against fake services.
 
 ## Adding a resource
 
@@ -78,6 +79,8 @@ Name test objects with a recognizable prefix and delete them afterwards, includi
 - A 404 is temporary for a new object. For an existing one, remove it from the state only after several.
 - Check that the returned object is the requested one. Exchange resolves an identity by ID, alias, name and address.
 - Create groups through Graph, not with `New-UnifiedGroup`: those groups did not appear in Graph within 3 minutes.
+- Graph returns old and new states in turn for about 15 seconds, including a 404 for a new group. Confirm a change with several equal reads in a row, see `groupTiming`.
+- Save a new object to the state before anything else can fail.
 - If azuread has the same setting, support it anyway and document `ignore_changes`.
 - New groups: see `settleAlias` for the alias reset.
 

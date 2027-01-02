@@ -1,4 +1,4 @@
-// Package testutil runs resources through Terraform against a fake of Exchange Online.
+// Package testutil runs resources through Terraform against fakes of Exchange Online and Microsoft Graph.
 package testutil
 
 import (
@@ -18,6 +18,7 @@ import (
 
 	"github.com/folio-sec/terraform-provider-exchangeonline/internal/providerdata"
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange"
+	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/graph"
 )
 
 // Cmdlets answers a cmdlet with an HTTP status and a response body. It has to be safe for concurrent use.
@@ -48,13 +49,15 @@ func CmdletError(exception, message string) map[string]any {
 
 // Factories serves the given resources and data sources. The real provider is
 // not used, because it imports the packages under test.
-func Factories(t *testing.T, cmdlets Cmdlets, resources []func() resource.Resource, dataSources []func() datasource.DataSource) map[string]func() (tfprotov6.ProviderServer, error) {
+func Factories(t *testing.T, cmdlets Cmdlets, graphAPI http.RoundTripper, resources []func() resource.Resource, dataSources []func() datasource.DataSource) map[string]func() (tfprotov6.ProviderServer, error) {
 	t.Helper()
 	client, err := exchange.NewExchangeOnlineClientForTest(&http.Client{Transport: cmdlets})
 	require.NoError(t, err)
+	groups, err := graph.NewGroupManagerForTest(graphAPI)
+	require.NoError(t, err)
 	return map[string]func() (tfprotov6.ProviderServer, error){
 		"exchangeonline": providerserver.NewProtocol6WithError(&testProvider{
-			data: &providerdata.Data{Exchange: client}, resources: resources, dataSources: dataSources,
+			data: &providerdata.Data{Exchange: client, Groups: groups}, resources: resources, dataSources: dataSources,
 		}),
 	}
 }

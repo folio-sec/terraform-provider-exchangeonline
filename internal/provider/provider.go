@@ -13,6 +13,7 @@ import (
 	"github.com/folio-sec/terraform-provider-exchangeonline/internal/providerdata"
 	"github.com/folio-sec/terraform-provider-exchangeonline/internal/services/users_and_groups/unified_group"
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange"
+	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/graph"
 )
 
 var _ provider.Provider = (*exchangeOnlineProvider)(nil)
@@ -121,13 +122,20 @@ func (p *exchangeOnlineProvider) Configure(ctx context.Context, req provider.Con
 		return
 	}
 
-	data := &providerdata.Data{Exchange: client}
+	groups, err := graph.NewGroupManager(credentials)
+	if err != nil {
+		resp.Diagnostics.AddError("Unable to create the Microsoft Graph client", err.Error())
+		return
+	}
+
+	data := &providerdata.Data{Exchange: client, Groups: groups}
 	resp.ResourceData = data
 	resp.DataSourceData = data
 }
 
 func (p *exchangeOnlineProvider) Resources(context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
+		unified_group.NewResource,
 		unified_group.NewSettingsResource,
 	}
 }

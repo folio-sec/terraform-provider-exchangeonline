@@ -7,6 +7,7 @@ Manages Exchange Online resources.
 
 | Name | Description |
 |---|---|
+| `exchangeonline_unified_group` (resource) | Microsoft 365 group with its owners and members |
 | `exchangeonline_unified_group_settings` (resource) | Exchange Online settings of an existing Microsoft 365 group |
 | `exchangeonline_unified_group` (data source) | Reads a Microsoft 365 group |
 

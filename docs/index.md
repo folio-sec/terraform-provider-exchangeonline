@@ -40,6 +40,8 @@ resource "exchangeonline_unified_group_settings" "example" {
 Service principals need the application permission `Exchange.ManageAsApp` (Office 365 Exchange Online) and the Entra role
 Exchange Administrator. See [the Microsoft documentation](https://learn.microsoft.com/en-us/powershell/exchange/app-only-auth-powershell-v2) for the setup.
 
+`exchangeonline_unified_group` also needs the application permission `Group.ReadWrite.All` (Microsoft Graph). The other resources do not use Microsoft Graph.
+
 Managed identities and national clouds are not supported.
 
 ### Client Secret
