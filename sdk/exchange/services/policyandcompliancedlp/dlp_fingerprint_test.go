@@ -3,10 +3,11 @@ package policyandcompliancedlp_test
 import (
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/services/policyandcompliancedlp"
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/services/types"
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/utils"
-	"github.com/stretchr/testify/assert"
 )
 
 func Test_DlpFingerprint_Integration(t *testing.T) {

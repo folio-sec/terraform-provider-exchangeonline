@@ -4,9 +4,10 @@ import (
 	"os"
 	"testing"
 
-	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange"
 	"github.com/hashicorp/go-azure-sdk/sdk/auth"
 	"github.com/hashicorp/go-azure-sdk/sdk/environments"
+
+	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange"
 )
 
 var complianceClient *exchange.Client

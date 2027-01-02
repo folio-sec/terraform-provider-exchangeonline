@@ -11,9 +11,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/endpoint"
 	"github.com/hashicorp/go-azure-sdk/sdk/auth"
 	"github.com/hashicorp/go-azure-sdk/sdk/environments"
+
+	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/endpoint"
 )
 
 type Client struct {

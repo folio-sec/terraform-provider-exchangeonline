@@ -4,6 +4,7 @@ package types
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 )
@@ -52,7 +53,7 @@ func (mt *MultiFormatTime) UnmarshalJSON(b []byte) error {
 				if strings.Contains(s, ".") {
 					t, err = time.Parse(`"`+time.RFC3339Nano+`"`, s)
 					if err != nil {
-						return err
+						return fmt.Errorf("time.Parse(): %w", err)
 					}
 					format = time.RFC3339Nano
 				}
@@ -63,7 +64,7 @@ func (mt *MultiFormatTime) UnmarshalJSON(b []byte) error {
 		}
 	}
 
-	return err
+	return fmt.Errorf("time.Parse(): %w", err)
 }
 
 func (mt MultiFormatTime) MarshalJSON() ([]byte, error) {

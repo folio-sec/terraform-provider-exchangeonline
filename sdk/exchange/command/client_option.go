@@ -8,7 +8,7 @@ import (
 	"github.com/hashicorp/go-azure-sdk/sdk/auth"
 )
 
-// ClientOption allows setting custom parameters during construction
+// ClientOption allows setting custom parameters during construction.
 type ClientOption func(*Client)
 
 type HttpRequestDoer interface {

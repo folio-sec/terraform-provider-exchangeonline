@@ -4,11 +4,12 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/hashicorp/go-azure-sdk/sdk/auth"
+	"github.com/hashicorp/go-azure-sdk/sdk/environments"
+
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/command"
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/endpoint"
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/services/policyandcompliancedlp"
-	"github.com/hashicorp/go-azure-sdk/sdk/auth"
-	"github.com/hashicorp/go-azure-sdk/sdk/environments"
 )
 
 type Client struct {
@@ -22,7 +23,7 @@ type Client struct {
 	DlpSensitiveInformationType *policyandcompliancedlp.DlpSensitiveInformationTypeManager
 }
 
-// ClientOption allows setting custom parameters during construction
+// ClientOption allows setting custom parameters during construction.
 type ClientOption func(*Client)
 
 type HttpRequestDoer interface {

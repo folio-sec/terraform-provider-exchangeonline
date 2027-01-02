@@ -37,7 +37,7 @@ type DistributionGroupMemberRequestRemoveParameters struct {
 	BypassSecurityGroupManagerCheck *bool  `json:"BypassSecurityGroupManagerCheck,omitempty"`
 }
 
-// DistributionGroupMemberResponse represents the response from Get-DistributionGroupMember
+// DistributionGroupMemberResponse represents the response from Get-DistributionGroupMember.
 type DistributionGroupMemberResponse struct {
 	Name               string `json:"Name"`
 	Alias              string `json:"Alias"`

@@ -8,12 +8,13 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/command"
-	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/endpoint"
-	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/services/users_and_groups"
 	"github.com/hashicorp/go-azure-sdk/sdk/auth"
 	"github.com/hashicorp/go-azure-sdk/sdk/environments"
 	"golang.org/x/oauth2"
+
+	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/command"
+	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/endpoint"
+	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/services/users_and_groups"
 )
 
 // A domain name would authenticate as well, but breaks the routing, see anchorMailbox.
@@ -27,7 +28,7 @@ type ExchangeOnlineClient struct {
 	UnifiedGroup            *users_and_groups.UnifiedGroupManager
 }
 
-// ExchangeOnlineClientOption allows setting custom parameters during construction
+// ExchangeOnlineClientOption allows setting custom parameters during construction.
 type ExchangeOnlineClientOption func(*ExchangeOnlineClient)
 
 // WithExchangeOnlineHttpClient allows overriding the default http.Client.

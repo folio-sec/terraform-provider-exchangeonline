@@ -4,9 +4,10 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/services/users_and_groups"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/stretchr/testify/assert"
+
+	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/services/users_and_groups"
 )
 
 func Test_DistributionGroupMember_Integration(t *testing.T) {

@@ -53,7 +53,7 @@ func (c *Client) NewRequest(
 
 	request, err := http.NewRequestWithContext(ctx, method, *endpoint, &body)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("http.NewRequestWithContext(): %w", err)
 	}
 
 	request.Header.Add("Content-Type", "application/json")
@@ -96,7 +96,7 @@ func (c *Client) do(req *http.Request) (*http.Response, error) {
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		default:
-			return nil, err
+			return nil, fmt.Errorf("http.Client.Do(): %w", err)
 		}
 	}
 

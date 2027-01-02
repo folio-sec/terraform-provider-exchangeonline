@@ -4,9 +4,10 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/services/policyandcompliancedlp"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/stretchr/testify/assert"
+
+	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/services/policyandcompliancedlp"
 )
 
 func Test_DlpEdmSchema_Integration(t *testing.T) {

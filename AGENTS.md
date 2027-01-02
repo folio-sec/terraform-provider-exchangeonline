@@ -5,11 +5,15 @@ Terraform provider for Exchange Online, built with terraform-plugin-framework.
 ## Commands
 
 ```sh
-make build
-make test
+make check    # everything below, run it before every commit
+make fmt
 make lint
 make generate # updates docs/, CI fails if it is outdated
+make build
+make test
 ```
+
+Fix what the linter reports. Do not relax `.golangci.yml` and do not add `//nolint` to get a change through, unless the report is wrong. Then give the reason.
 
 ## Structure
 

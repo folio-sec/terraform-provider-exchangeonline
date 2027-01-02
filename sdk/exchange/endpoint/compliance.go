@@ -48,7 +48,7 @@ func (c *ComplianceEndpointManager) GetApiEndpoint(ctx context.Context, token st
 		return "", fmt.Errorf("url.Parse(): %w", err)
 	}
 
-	endpoint, err := url.JoinPath(baseURL.String(), "adminapi/v1.0", c.tenantID)
+	endpoint, err := url.JoinPath(baseURL.String(), "adminapi/v1.0", url.PathEscape(c.tenantID))
 	if err != nil {
 		return "", fmt.Errorf("url.JoinPath(): %w", err)
 	}
@@ -85,5 +85,9 @@ func (c *ComplianceEndpointManager) doWithoutRedirect(req *http.Request) (*http.
 	client.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
 		return http.ErrUseLastResponse
 	}
-	return client.Do(req)
+	response, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("http.Client.Do(): %w", err)
+	}
+	return response, nil
 }

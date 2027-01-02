@@ -2,7 +2,7 @@ package endpoint
 
 import "net/http"
 
-// ComplianceEndpointManagerOption allows setting custom parameters during construction
+// ComplianceEndpointManagerOption allows setting custom parameters during construction.
 type ComplianceEndpointManagerOption func(*ComplianceEndpointManager)
 
 // WithHttpClient allows overriding the default http.Client, which is

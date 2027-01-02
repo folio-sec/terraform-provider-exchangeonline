@@ -1,17 +1,29 @@
 TEST ?= ./...
 TESTARGS ?=
 
-.PHONY: build test generate lint
+# The same version for everyone, because the rules and the formatting differ between versions.
+# GOTOOLCHAIN allows it to be built with a newer Go version than the provider.
+GOLANGCI_LINT := GOTOOLCHAIN=auto go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
+
+.PHONY: build check fmt generate lint test
 
 build:
 	go build ./...
 
-test:
-	go test $(TEST) $(TESTARGS)
+# Everything that CI checks, except for the workflows.
+check: fmt lint generate build test
+
+fmt:
+	$(GOLANGCI_LINT) fmt
+	terraform fmt -recursive ./examples/
 
 generate:
 	terraform fmt -recursive ./examples/
 	go run github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs generate --provider-name exchangeonline
 
 lint:
-	golangci-lint run
+	go mod tidy -diff
+	$(GOLANGCI_LINT) run
+
+test:
+	go test $(TEST) $(TESTARGS)

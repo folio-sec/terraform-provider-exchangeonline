@@ -87,7 +87,7 @@ type DistributionGroupRequestDeleteParameters struct {
 	Identity string `json:"Identity"`
 }
 
-// DistributionGroupResponse represents the response from Get-DistributionGroup / New-DistributionGroup
+// DistributionGroupResponse represents the response from Get-DistributionGroup / New-DistributionGroup.
 type DistributionGroupResponse struct {
 	GroupType                                              string                 `json:"GroupType"`
 	SamAccountName                                         string                 `json:"SamAccountName"`

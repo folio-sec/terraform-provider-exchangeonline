@@ -55,7 +55,7 @@ type UnifiedGroupRequestUpdateParameters struct {
 	CustomAttribute15                      *string `json:"CustomAttribute15,omitempty"`
 }
 
-// UnifiedGroupResponse represents the part of the Get-UnifiedGroup output that is used
+// UnifiedGroupResponse represents the part of the Get-UnifiedGroup output that is used.
 type UnifiedGroupResponse struct {
 	ExternalDirectoryObjectId              string                 `json:"ExternalDirectoryObjectId"`
 	ExchangeObjectId                       string                 `json:"ExchangeObjectId"`

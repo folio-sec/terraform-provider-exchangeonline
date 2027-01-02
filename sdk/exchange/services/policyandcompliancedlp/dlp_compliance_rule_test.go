@@ -4,10 +4,11 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/services/policyandcompliancedlp"
-	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/utils"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/stretchr/testify/assert"
+
+	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/services/policyandcompliancedlp"
+	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/utils"
 )
 
 func Test_DlpComplianceRule_Integration(t *testing.T) {
