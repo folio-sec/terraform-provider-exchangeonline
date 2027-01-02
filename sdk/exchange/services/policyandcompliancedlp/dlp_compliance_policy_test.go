@@ -8,7 +8,6 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/services/policyandcompliancedlp"
-	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/utils"
 )
 
 func Test_DlpCompliancePolicy_Integration(t *testing.T) {
@@ -33,7 +32,7 @@ func Test_DlpCompliancePolicy_Integration(t *testing.T) {
 
 		if err := complianceClient.DlpCompliancePolicy.Update(ctx, policyandcompliancedlp.DlpCompliancePolicyRequestUpdateParameters{
 			Identity: created.Guid,
-			Comment:  utils.ToPtr(updatingComment),
+			Comment:  new(updatingComment),
 		}); err != nil {
 			t.Fatalf("failed to update DLP compliance policy: %v", err)
 		}

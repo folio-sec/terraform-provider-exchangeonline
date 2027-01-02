@@ -8,7 +8,6 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/services/users_and_groups"
-	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/utils"
 )
 
 func Test_DistributionGroup_Integration(t *testing.T) {
@@ -33,7 +32,7 @@ func Test_DistributionGroup_Integration(t *testing.T) {
 
 		if err := exchangeClient.DistributionGroup.Update(ctx, users_and_groups.DistributionGroupRequestUpdateParameters{
 			Identity:    created.Guid,
-			DisplayName: utils.ToPtr(updatingDisplayName),
+			DisplayName: new(updatingDisplayName),
 		}); err != nil {
 			t.Fatalf("failed to update distribution group: %v", err)
 		}

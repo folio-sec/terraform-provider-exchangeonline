@@ -7,7 +7,6 @@ import (
 
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/services/policyandcompliancedlp"
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/services/types"
-	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/utils"
 )
 
 func Test_DlpFingerprint_Integration(t *testing.T) {
@@ -61,7 +60,7 @@ This document contains confidential information.
 		fingerprints, err := complianceClient.DlpFingerprint.Create(ctx, policyandcompliancedlp.DlpFingerprintRequestCreateParameters{
 			FileData:    types.ExchangeByteArray{Data: []byte(templateContent)},
 			Description: description,
-			IsExact:     utils.ToPtr(true),
+			IsExact:     new(true),
 			ThresholdConfig: &policyandcompliancedlp.DlpFingerprintThresholdConfig{
 				Low:    lowThreshold,
 				Medium: mediumThreshold,

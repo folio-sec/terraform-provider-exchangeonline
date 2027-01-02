@@ -17,7 +17,7 @@ func TestNewExchangeOnlineClient(t *testing.T) {
 	require.NotNil(t, client.DistributionGroupMember)
 	require.NotNil(t, client.UnifiedGroup)
 
-	for _, tenant := range []string{"", "example.onmicrosoft.com"} {
+	for _, tenant := range []string{"", "example.onmicrosoft.com", "{00000000-0000-0000-0000-00000000000a}", "0000000000000000000000000000000a"} {
 		_, err = exchange.NewExchangeOnlineClient(auth.Credentials{TenantID: tenant})
 		require.ErrorContains(t, err, "must be a UUID")
 	}

@@ -50,8 +50,7 @@ func (e transportError) Unwrap() error { return e.error }
 // shouldRetry decides whether the error is transient. A throttled request was
 // not executed, so it is retried for every cmdlet.
 func shouldRetry(err error, idempotent bool) bool {
-	var transportErr transportError
-	if errors.As(err, &transportErr) {
+	if _, ok := errors.AsType[transportError](err); ok {
 		return idempotent
 	}
 	var apiErr *APIError

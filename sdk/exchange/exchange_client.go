@@ -5,11 +5,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
+	"uuid"
 
 	"github.com/hashicorp/go-azure-sdk/sdk/auth"
 	"github.com/hashicorp/go-azure-sdk/sdk/environments"
-	"github.com/hashicorp/go-uuid"
 	"golang.org/x/oauth2"
 
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/command"
@@ -50,7 +51,7 @@ func NewExchangeOnlineClient(credentials auth.Credentials, options ...ExchangeOn
 	}
 
 	// A domain name would authenticate as well, but breaks the routing, see anchorMailbox.
-	if _, err := uuid.ParseUUID(credentials.TenantID); err != nil {
+	if id, err := uuid.Parse(credentials.TenantID); err != nil || !strings.EqualFold(id.String(), credentials.TenantID) {
 		return nil, fmt.Errorf("the tenant ID must be a UUID, got %q", credentials.TenantID)
 	}
 

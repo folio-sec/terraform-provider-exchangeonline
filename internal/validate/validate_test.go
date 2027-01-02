@@ -19,6 +19,8 @@ func TestValidators(t *testing.T) {
 		"UUID":           {UUID(), types.StringValue("00000000-0000-0000-0000-00000000000a"), ""},
 		"uppercase UUID": {UUID(), types.StringValue("00000000-0000-0000-0000-00000000000A"), "must be a lowercase UUID"},
 		"UUID in a text": {UUID(), types.StringValue("{00000000-0000-0000-0000-00000000000a}"), "must be a lowercase UUID"},
+		"URN":            {UUID(), types.StringValue("urn:uuid:00000000-0000-0000-0000-00000000000a"), "must be a lowercase UUID"},
+		"no hyphens":     {UUID(), types.StringValue("0000000000000000000000000000000a"), "must be a lowercase UUID"},
 		"accepted":       {rejectsX, types.StringValue("y"), ""},
 		"rejected":       {rejectsX, types.StringValue("x"), "must not be x"},
 		"null":           {Rejecting{Check: func(string) bool { return true }}, types.StringNull(), ""},

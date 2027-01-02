@@ -3,16 +3,15 @@ package validate
 
 import (
 	"context"
-	"strings"
+	"uuid"
 
-	"github.com/hashicorp/go-uuid"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 )
 
 // IsUUID accepts only lowercase, because that is how Exchange Online and Entra return IDs.
 func IsUUID(s string) bool {
-	_, err := uuid.ParseUUID(s)
-	return err == nil && s == strings.ToLower(s)
+	id, err := uuid.Parse(s)
+	return err == nil && s == id.String() // Parse also accepts other notations
 }
 
 func UUID() validator.String {

@@ -9,7 +9,6 @@ import (
 
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/services/policyandcompliancedlp"
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/services/types"
-	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/utils"
 )
 
 func Test_DlpSensitiveInformationType_Integration(t *testing.T) {
@@ -41,9 +40,9 @@ Bank Account Number: ______________________`, suffix)
 
 		created, err := complianceClient.DlpSensitiveInformationType.Create(ctx, policyandcompliancedlp.DlpSensitiveInformationTypeRequestCreateParameters{
 			Name:        typeName,
-			Description: utils.ToPtr(description),
+			Description: new(description),
 			FileData:    &types.ExchangeByteArray{Data: []byte(templateContent)},
-			IsExact:     utils.ToPtr(false),
+			IsExact:     new(false),
 			ThresholdConfig: &policyandcompliancedlp.DlpSensitiveInformationTypeThresholdConfig{
 				Low:    40,
 				Medium: 60,
@@ -67,7 +66,7 @@ Bank Account Number: ______________________`, suffix)
 
 		if err := complianceClient.DlpSensitiveInformationType.Update(ctx, policyandcompliancedlp.DlpSensitiveInformationTypeRequestUpdateParameters{
 			Identity:    typeName,
-			Description: utils.ToPtr(updatedDescription),
+			Description: new(updatedDescription),
 		}); err != nil {
 			t.Fatalf("failed to update DLP sensitive information type: %v", err)
 		}
@@ -117,7 +116,7 @@ Bank Account Number: ______________________`, suffix)
 
 		created, err := complianceClient.DlpSensitiveInformationType.Create(ctx, policyandcompliancedlp.DlpSensitiveInformationTypeRequestCreateParameters{
 			Name:         typeName,
-			Description:  utils.ToPtr(description),
+			Description:  new(description),
 			Fingerprints: &fingerprints,
 		})
 		if err != nil {

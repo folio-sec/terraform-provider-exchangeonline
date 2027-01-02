@@ -8,7 +8,6 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/services/policyandcompliancedlp"
-	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/utils"
 )
 
 func Test_DlpKeywordDictionary_Integration(t *testing.T) {
@@ -33,7 +32,7 @@ func Test_DlpKeywordDictionary_Integration(t *testing.T) {
 
 		created, err := complianceClient.DlpKeywordDictionary.Create(ctx, policyandcompliancedlp.DlpKeywordDictionaryRequestCreateParameters{
 			Name:        dictionaryName,
-			Description: utils.ToPtr(description),
+			Description: new(description),
 			FileData:    fileData,
 		})
 		if err != nil {
@@ -50,7 +49,7 @@ func Test_DlpKeywordDictionary_Integration(t *testing.T) {
 
 		if err := complianceClient.DlpKeywordDictionary.Update(ctx, policyandcompliancedlp.DlpKeywordDictionaryRequestUpdateParameters{
 			Identity:    created.Name,
-			Description: utils.ToPtr(updatedDescription),
+			Description: new(updatedDescription),
 		}); err != nil {
 			t.Fatalf("failed to update DLP keyword dictionary: %v", err)
 		}

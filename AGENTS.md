@@ -58,7 +58,7 @@ Name test objects with a recognizable prefix and delete them afterwards, includi
 
 - Prefer the standard library, then an established third-party library. Write your own code only if neither fits, and give the reason in a comment.
 - Never write security-related code yourself: authentication, token requests, cryptography, certificates, TLS, and the parsing or validation of tokens. Use `go-azure-sdk`, `golang.org/x/oauth2` and the standard library. If they lack something, ask before adding code or a dependency.
-- Look first at what is already in `go.mod`, such as `terraform-plugin-framework-validators`, `terraform-plugin-framework-timeouts` and `go-uuid`.
+- Check the standard library of the Go version in `go.mod` with `go doc`, not from memory: it grows, for example `uuid` since Go 1.27. Then look at what is already in `go.mod`, such as `terraform-plugin-framework-validators` and `terraform-plugin-framework-timeouts`.
 - Before adding a dependency, check that it is maintained, its license and its known vulnerabilities.
 
 ## Design decisions
