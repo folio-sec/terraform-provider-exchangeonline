@@ -124,7 +124,7 @@ func (r *settingsResource) ModifyPlan(ctx context.Context, req resource.ModifyPl
 		return
 	}
 
-	plan.Settings = planSideEffects(config.Settings, plan.Settings, state.Settings)
+	plan.Settings = planSideEffects(config.Settings, keepNotation(plan.Settings, state.Settings), state.Settings)
 	resp.Diagnostics.Append(resp.Plan.Set(ctx, &plan)...)
 }
 

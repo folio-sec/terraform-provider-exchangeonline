@@ -131,6 +131,20 @@ func (s *Settings) fillUnknown(g *users_and_groups.UnifiedGroupResponse) {
 	}
 }
 
+// keepNotation removes differences that are only a matter of notation. They
+// appear after an import, because the state then has the notation of refresh.
+func keepNotation(plan, state Settings) Settings {
+	keep := func(plan *types.String, state types.String, same func(a, b string) bool) {
+		if !plan.IsNull() && !plan.IsUnknown() && !state.IsNull() && same(plan.ValueString(), state.ValueString()) {
+			*plan = state
+		}
+	}
+	keep(&plan.PrimarySmtpAddress, state.PrimarySmtpAddress, strings.EqualFold)
+	keep(&plan.MaxSendSize, state.MaxSendSize, sameSize)
+	keep(&plan.MaxReceiveSize, state.MaxReceiveSize, sameSize)
+	return plan
+}
+
 // planSideEffects adjusts the planned values of settings that are not
 // configured, but that Exchange changes together with another setting.
 func planSideEffects(config, plan, state Settings) Settings {

@@ -1,6 +1,7 @@
 package unified_group
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -403,6 +404,34 @@ func TestSettings_equivalentValues(t *testing.T) {
 				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()}}},
 		},
 	})
+}
+
+// An import saves the notation of the provider, which can differ from the configured one.
+func TestSettings_importEquivalentValues(t *testing.T) {
+	t.Parallel()
+	f := newFakeExchange()
+	config := func(attributes string) string {
+		return fmt.Sprintf(`
+import {
+  to = %s
+  id = %q
+}
+resource "exchangeonline_unified_group_settings" "test" {
+  group_id = %q
+  %s
+}`, settingsName, testGroupID, testGroupID, attributes)
+	}
+	same := "primary_smtp_address = \"Example@Example.com\"\nmax_receive_size = \"36 MB\"\nmax_send_size = \"35840 KB\"\n"
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: f.factories(t),
+		Steps: []resource.TestStep{
+			{Config: config(same), ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+				plancheck.ExpectResourceAction(settingsName, plancheck.ResourceActionNoop),
+			}}},
+			{Config: config(same + `custom_attribute1 = "x"`), Check: check("custom_attribute1", "x", "max_send_size", "35MB")},
+		},
+	})
+	require.Equal(t, map[string]any{"Identity": testGroupID, "CustomAttribute1": "x"}, f.lastSet(t))
 }
 
 func TestSettings_unknownValues(t *testing.T) {
