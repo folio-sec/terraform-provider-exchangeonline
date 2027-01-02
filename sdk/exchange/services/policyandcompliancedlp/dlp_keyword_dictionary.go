@@ -43,7 +43,7 @@ type DlpKeywordDictionaryRequestDeleteParameters struct {
 	Name string `json:"Identity"`
 }
 
-// DlpKeywordDictionaryResponse represents the response from DlpKeywordDictionary cmdlets
+// DlpKeywordDictionaryResponse represents the response from DlpKeywordDictionary cmdlets.
 type DlpKeywordDictionaryResponse struct {
 	Identity          string `json:"Identity"`
 	Name              string `json:"Name"`

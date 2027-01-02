@@ -9,7 +9,7 @@ import (
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/services/types"
 )
 
-// DlpFingerprintThresholdConfig represents the threshold configuration for DLP fingerprint
+// DlpFingerprintThresholdConfig represents the threshold configuration for DLP fingerprint.
 type DlpFingerprintThresholdConfig struct {
 	Low    int `json:"low"`
 	Medium int `json:"medium"`
@@ -36,7 +36,7 @@ type DlpFingerprintRequestCreateParameters struct {
 	ThresholdConfig *DlpFingerprintThresholdConfig `json:"ThresholdConfig,omitempty"`
 }
 
-// DlpFingerprintResponse represents the response from New-DlpFingerprint cmdlet
+// DlpFingerprintResponse represents the response from New-DlpFingerprint cmdlet.
 type DlpFingerprintResponse struct {
 	Value                     string `json:"Value"`
 	ShingleCount              int    `json:"ShingleCount"`

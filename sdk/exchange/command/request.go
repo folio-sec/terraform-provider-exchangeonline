@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 )
@@ -52,11 +51,12 @@ func (c *Client) NewRequest(
 
 	request, err := http.NewRequestWithContext(ctx, method, *endpoint, &body)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("http.NewRequestWithContext(): %w", err)
 	}
 
 	request.Header.Add("Content-Type", "application/json")
 	request.Header.Add("X-ResponseFormat", "json")
+	request.Header.Set("User-Agent", "terraform-provider-exchangeonline")
 
 	authorizer, err := c.Authorizer(ctx)
 	if err != nil {
@@ -66,7 +66,7 @@ func (c *Client) NewRequest(
 	if err != nil {
 		return nil, fmt.Errorf("c.authorizer.Token(): %w", err)
 	}
-	request.Header.Set("Authorization", fmt.Sprintf("Bearer %s", token.AccessToken))
+	token.SetAuthHeader(request)
 	request.Header.Set("X-AnchorMailbox", c.anchor)
 
 	for _, option := range options {
@@ -78,53 +78,29 @@ func (c *Client) NewRequest(
 	if err != nil {
 		return nil, fmt.Errorf("c.BaseURL(): %w", err)
 	}
-	request.URL = baseURL
+	requestURL := *baseURL
+	request.URL = &requestURL
 	request.Host = baseURL.Hostname()
 
 	return request, nil
 }
 
-func (c *Client) do(req *http.Request) (*http.Response, error) {
-	ctx := req.Context()
-
-	response, err := c.httpClient.Do(req)
-	if err != nil {
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		default:
-			return nil, err
-		}
-	}
-
-	return response, nil
-}
-
+// Request sends a command and decodes its response into resp, which can be nil
+// to ignore the response. Transient errors are retried; commands that are not idempotent are retried only when throttled.
 func (c *Client) Request(ctx context.Context, method string, payload any, resp any, opts ...RequestOption) error {
 	request, err := c.NewRequest(ctx, method, payload, opts...)
 	if err != nil {
 		return fmt.Errorf("c.NewRequest(): %w", err)
 	}
 
-	response, err := c.do(request)
+	body, err := c.doWithRetry(request, isIdempotent(payload))
 	if err != nil {
-		return fmt.Errorf("c.do(): %w", err)
-	}
-	defer response.Body.Close()
-
-	if response.StatusCode >= http.StatusBadRequest {
-		responseBody, _ := io.ReadAll(response.Body)
-		return fmt.Errorf("unexpected status code: %d, body: %s", response.StatusCode, string(responseBody))
+		return err
 	}
 
-	responseBody, err := io.ReadAll(response.Body)
-	if err != nil {
-		return fmt.Errorf("io.ReadAll(): %w", err)
-	}
-
-	if len(responseBody) > 0 && string(responseBody) != "{}" {
-		if err := json.Unmarshal(responseBody, &resp); err != nil {
-			return fmt.Errorf("json.Unmarshal(): %w, body: %s", err, string(responseBody))
+	if resp != nil && len(body) > 0 && string(body) != "{}" {
+		if err := json.Unmarshal(body, resp); err != nil {
+			return fmt.Errorf("json.Unmarshal(): %w, body: %s", err, string(body))
 		}
 	}
 

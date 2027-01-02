@@ -1,9 +1,13 @@
 package types
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"fmt"
+	"math"
+)
 
 // intSliceFromBytes converts []byte to []int for JSON serialization
-// Exchange API expects byte data as an integer array, not base64
+// Exchange API expects byte data as an integer array, not base64.
 type intSliceFromBytes []byte
 
 func (b intSliceFromBytes) MarshalJSON() ([]byte, error) {
@@ -17,7 +21,7 @@ func (b intSliceFromBytes) MarshalJSON() ([]byte, error) {
 	return json.Marshal(arr)
 }
 
-// ExchangeByteArray represents the Exchange ByteArrayType format for FileData
+// ExchangeByteArray represents the Exchange ByteArrayType format for FileData.
 type ExchangeByteArray struct {
 	Data []byte
 }
@@ -35,10 +39,13 @@ func (b ExchangeByteArray) MarshalJSON() ([]byte, error) {
 func (b *ExchangeByteArray) UnmarshalJSON(data []byte) error {
 	var arr []int
 	if err := json.Unmarshal(data, &arr); err != nil {
-		return err
+		return fmt.Errorf("json.Unmarshal(): %w", err)
 	}
 	b.Data = make([]byte, len(arr))
 	for i, v := range arr {
+		if v < 0 || v > math.MaxUint8 {
+			return fmt.Errorf("%d is not a byte", v)
+		}
 		b.Data[i] = byte(v)
 	}
 	return nil

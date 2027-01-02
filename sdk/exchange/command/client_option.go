@@ -3,11 +3,12 @@ package command
 import (
 	"net/http"
 	"net/url"
+	"time"
 
 	"github.com/hashicorp/go-azure-sdk/sdk/auth"
 )
 
-// ClientOption allows setting custom parameters during construction
+// ClientOption allows setting custom parameters during construction.
 type ClientOption func(*Client)
 
 type HttpRequestDoer interface {
@@ -35,5 +36,12 @@ func WithAuthorizer(authorizer auth.Authorizer) ClientOption {
 func WithBaseURL(baseURL *url.URL) ClientOption {
 	return func(c *Client) {
 		c.baseURL = baseURL
+	}
+}
+
+// WithRetryBaseDelay overrides the first retry delay. Primarily used for testing.
+func WithRetryBaseDelay(d time.Duration) ClientOption {
+	return func(c *Client) {
+		c.retryBaseDelay = d
 	}
 }

@@ -1,0 +1,99 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+# Show every issue. By default, some are hidden until others are fixed.
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/folio-sec/terraform-provider-exchangeonline
+
+linters:
+  default: none
+  enable:
+    - bodyclose
+    - copyloopvar
+    - dupl
+    - errcheck
+    - errorlint
+    - funlen
+    - goconst
+    - gocritic
+    - gocyclo
+    - godot
+    - gosec
+    - govet
+    - ineffassign
+    - misspell
+    - modernize
+    - nakedret
+    - noctx
+    - nolintlint
+    - revive
+    - staticcheck
+    - unconvert
+    - unparam
+    - unused
+    - whitespace
+    - wrapcheck
+  settings:
+    funlen:
+      lines: 120
+      statements: 60
+    gocyclo:
+      min-complexity: 20
+    goconst:
+      min-len: 3
+      min-occurrences: 3
+    gosec:
+      excludes:
+        # The URLs come from the configuration and the endpoint discovery, which is the purpose of the client.
+        - G704
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    revive:
+      # Otherwise only the rules below would exist, and all of them are disabled.
+      enable-default-rules: true
+      rules:
+        # Names follow the Exchange cmdlets and their categories.
+        - name: var-naming
+          disabled: true
+        - name: exported
+          disabled: true
+        - name: package-comments
+          disabled: true
+    wrapcheck:
+      extra-ignore-sigs:
+        # encoding/json adds the type to errors of MarshalJSON.
+        - encoding/json.Marshal(
+        - (context.Context).Err()
+      ignore-package-globs:
+        - github.com/folio-sec/terraform-provider-exchangeonline/*
+      ignore-interface-regexps:
+        - ^github\.com/folio-sec/terraform-provider-exchangeonline/
+  exclusions:
+    generated: strict
+    rules:
+      - path: internal/services/.*(resource|data_source|schema)\.go
+        linters:
+          - goconst
+      - path: (_test\.go|internal/testutil/)
+        linters:
+          - bodyclose
+          - dupl
+          - funlen
+          - goconst
+          - gocyclo
+          - gosec
+          - noctx
+          - wrapcheck

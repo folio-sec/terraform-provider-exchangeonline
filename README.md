@@ -1,8 +1,22 @@
 # Terraform Provider Exchange Online
 
-- A resource and a data source (`internal/provider/`),
-- Examples (`examples/`) and generated documentation (`docs/`),
-- Miscellaneous meta files.
+Manages Exchange Online resources.
+
+> [!WARNING]
+> This provider uses the undocumented REST API behind the Exchange Online PowerShell module. It can change without notice.
+
+| Name | Description |
+|---|---|
+| `exchangeonline_unified_group_settings` (resource) | Exchange Online settings of an existing Microsoft 365 group |
+| `exchangeonline_unified_group` (data source) | Reads a Microsoft 365 group |
+
+See [docs](docs/index.md) for authentication and usage.
+
+## Development
+
+```sh
+make check # format, lint, generate docs/, build and test
+```
 
 ## Requirements
 
@@ -10,8 +24,6 @@
 - [Go](https://golang.org/doc/install)
 
 ## Contribution
-
-See also [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ### DCO Sign-Off Methods
 

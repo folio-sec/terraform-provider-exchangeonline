@@ -5,23 +5,28 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
+	"time"
+	"uuid"
+
+	"github.com/hashicorp/go-azure-sdk/sdk/auth"
+	"github.com/hashicorp/go-azure-sdk/sdk/environments"
+	"golang.org/x/oauth2"
 
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/command"
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/endpoint"
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/services/users_and_groups"
-	"github.com/hashicorp/go-azure-sdk/sdk/auth"
-	"github.com/hashicorp/go-azure-sdk/sdk/environments"
-	"golang.org/x/oauth2"
 )
 
 type ExchangeOnlineClient struct {
-	httpClient               *http.Client
-	CommandClient            *command.Client
-	DistributionGroup        *users_and_groups.DistributionGroupManager
-	DistributionGroupMember  *users_and_groups.DistributionGroupMemberManager
+	httpClient              *http.Client
+	CommandClient           *command.Client
+	DistributionGroup       *users_and_groups.DistributionGroupManager
+	DistributionGroupMember *users_and_groups.DistributionGroupMemberManager
+	UnifiedGroup            *users_and_groups.UnifiedGroupManager
 }
 
-// ExchangeOnlineClientOption allows setting custom parameters during construction
+// ExchangeOnlineClientOption allows setting custom parameters during construction.
 type ExchangeOnlineClientOption func(*ExchangeOnlineClient)
 
 // WithExchangeOnlineHttpClient allows overriding the default http.Client.
@@ -31,9 +36,23 @@ func WithExchangeOnlineHttpClient(httpClient *http.Client) ExchangeOnlineClientO
 	}
 }
 
-func NewExchangeOnlineClient(initialDomain string, credentials auth.Credentials, options ...ExchangeOnlineClientOption) (*ExchangeOnlineClient, error) {
+// anchorMailbox returns the anchor for routing requests. It has to reach the same server every time,
+// because other servers do not see a change immediately. This was measured for APP with a tenant ID
+// and for UPN with a domain. APP with a domain reaches varying servers, and UPN with a tenant ID
+// reaches the wrong region.
+func anchorMailbox(tenantID string) string {
+	return fmt.Sprintf("APP:SystemMailbox{bb558c35-97f1-4cb9-8ff7-d53741dc928c}@%s", tenantID)
+}
+
+// NewExchangeOnlineClient creates a client for the tenant of the credentials.
+func NewExchangeOnlineClient(credentials auth.Credentials, options ...ExchangeOnlineClientOption) (*ExchangeOnlineClient, error) {
 	if credentials.EnableAuthenticatingUsingManagedIdentity {
 		return nil, fmt.Errorf("authentication using Managed Identity is not supported for exchange online client")
+	}
+
+	// A domain name would authenticate as well, but breaks the routing, see anchorMailbox.
+	if id, err := uuid.Parse(credentials.TenantID); err != nil || !strings.EqualFold(id.String(), credentials.TenantID) {
+		return nil, fmt.Errorf("the tenant ID must be a UUID, got %q", credentials.TenantID)
 	}
 
 	client := &ExchangeOnlineClient{
@@ -49,16 +68,13 @@ func NewExchangeOnlineClient(initialDomain string, credentials auth.Credentials,
 		nil,
 	).WithResourceIdentifier("https://outlook.office365.com")
 
-	mailboxGuid := "bb558c35-97f1-4cb9-8ff7-d53741dc928c"
-	anchor := fmt.Sprintf("UPN:SystemMailbox{%s}@%s", mailboxGuid, initialDomain)
-
 	endpointManager, err := endpoint.NewExchangeEndpointManager(api)
 	if err != nil {
 		return nil, fmt.Errorf("endpoint.NewExchangeEndpointManager(): %w", err)
 	}
 
 	commandClient, err := command.NewClient(
-		anchor,
+		anchorMailbox(credentials.TenantID),
 		credentials,
 		api,
 		endpointManager,
@@ -71,6 +87,7 @@ func NewExchangeOnlineClient(initialDomain string, credentials auth.Credentials,
 	client.CommandClient = commandClient
 	client.DistributionGroup = users_and_groups.NewDistributionGroupManager(commandClient)
 	client.DistributionGroupMember = users_and_groups.NewDistributionGroupMemberManager(commandClient)
+	client.UnifiedGroup = users_and_groups.NewUnifiedGroupManager(commandClient)
 
 	return client, nil
 }
@@ -116,6 +133,7 @@ func NewExchangeOnlineClientForTest(httpClient *http.Client) (*ExchangeOnlineCli
 		command.WithHttpClient(httpClient),
 		command.WithAuthorizer(&noopAuthorizer{}),
 		command.WithBaseURL(baseURL),
+		command.WithRetryBaseDelay(time.Millisecond),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("command.NewClient(): %w", err)
@@ -126,5 +144,6 @@ func NewExchangeOnlineClientForTest(httpClient *http.Client) (*ExchangeOnlineCli
 		CommandClient:           commandClient,
 		DistributionGroup:       users_and_groups.NewDistributionGroupManager(commandClient),
 		DistributionGroupMember: users_and_groups.NewDistributionGroupMemberManager(commandClient),
+		UnifiedGroup:            users_and_groups.NewUnifiedGroupManager(commandClient),
 	}, nil
 }

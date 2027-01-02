@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/services/policyandcompliancedlp"
-	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/utils"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/stretchr/testify/assert"
+
+	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/services/policyandcompliancedlp"
 )
 
 func Test_DlpComplianceRule_Integration(t *testing.T) {
@@ -32,8 +32,8 @@ func Test_DlpComplianceRule_Integration(t *testing.T) {
 		created, err := complianceClient.DlpComplianceRule.Create(ctx, policyandcompliancedlp.DlpComplianceRuleRequestCreateParameters{
 			Name:                                fmt.Sprintf("test-rule-%s", acctest.RandString(5)),
 			Policy:                              createdPolicy.Guid,
-			ContentContainsSensitiveInformation: []map[string]interface{}{{"Name": "Credit Card Number"}},
-			BlockAccess:                         utils.ToPtr(false),
+			ContentContainsSensitiveInformation: []map[string]any{{"Name": "Credit Card Number"}},
+			BlockAccess:                         new(false),
 		})
 		if err != nil {
 			t.Fatalf("failed to create DLP compliance rule: %v", err)
@@ -49,7 +49,7 @@ func Test_DlpComplianceRule_Integration(t *testing.T) {
 
 		if err := complianceClient.DlpComplianceRule.Update(ctx, policyandcompliancedlp.DlpComplianceRuleRequestUpdateParameters{
 			Identity: created.Guid,
-			Comment:  utils.ToPtr(updatingComment),
+			Comment:  new(updatingComment),
 		}); err != nil {
 			t.Fatalf("failed to update DLP compliance rule: %v", err)
 		}

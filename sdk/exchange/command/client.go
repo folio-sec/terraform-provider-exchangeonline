@@ -9,10 +9,12 @@ import (
 	"net/http"
 	"net/url"
 	"sync"
+	"time"
 
-	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/endpoint"
 	"github.com/hashicorp/go-azure-sdk/sdk/auth"
 	"github.com/hashicorp/go-azure-sdk/sdk/environments"
+
+	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/endpoint"
 )
 
 type Client struct {
@@ -24,6 +26,7 @@ type Client struct {
 	api             environments.Api
 	baseURL         *url.URL
 	mutex           sync.Mutex
+	retryBaseDelay  time.Duration
 }
 
 func NewClient(anchor string, credentials auth.Credentials, api environments.Api, endpointManager endpoint.EndpointManager, options ...ClientOption) (*Client, error) {
@@ -33,6 +36,7 @@ func NewClient(anchor string, credentials auth.Credentials, api environments.Api
 		endpointManager: endpointManager,
 		credentials:     credentials,
 		api:             api,
+		retryBaseDelay:  defaultRetryBaseDelay,
 	}
 
 	for _, option := range options {

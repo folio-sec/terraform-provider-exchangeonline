@@ -3,12 +3,11 @@ package users_and_groups_test
 import (
 	"os"
 	"testing"
-	"time"
 
-	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange"
 	"github.com/hashicorp/go-azure-sdk/sdk/auth"
 	"github.com/hashicorp/go-azure-sdk/sdk/environments"
-	"github.com/hashicorp/go-retryablehttp"
+
+	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange"
 )
 
 var exchangeClient *exchange.ExchangeOnlineClient
@@ -16,10 +15,11 @@ var exchangeClient *exchange.ExchangeOnlineClient
 func setup(t *testing.T) {
 	t.Log("Start setup()")
 
-	retryClient := retryablehttp.NewClient()
-	retryClient.RetryMax = 2
-	retryClient.RetryWaitMin = 5 * time.Second
-	retryClient.ErrorHandler = retryablehttp.PassthroughErrorHandler
+	// The credentials are not enough, because they can be set for using the provider.
+	if os.Getenv("EXCHANGE_INTEGRATION_TEST") != "true" {
+		t.Skip("EXCHANGE_INTEGRATION_TEST is not true, skipping the test that changes a real tenant")
+	}
+
 	azurePublic := environments.AzurePublic()
 
 	credentials := auth.Credentials{
@@ -40,7 +40,7 @@ func setup(t *testing.T) {
 	}
 
 	var err error
-	exchangeClient, err = exchange.NewExchangeOnlineClient(os.Getenv("ENTRA_INITIAL_DOMAIN"), credentials, exchange.WithExchangeOnlineHttpClient(retryClient.StandardClient()))
+	exchangeClient, err = exchange.NewExchangeOnlineClient(credentials)
 	if err != nil {
 		t.Fatalf("failed to create exchange online client: %v", err)
 	}

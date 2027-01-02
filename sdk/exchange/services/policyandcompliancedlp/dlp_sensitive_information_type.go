@@ -65,7 +65,7 @@ type DlpSensitiveInformationTypeRequestDeleteParameters struct {
 	Identity string `json:"Identity"`
 }
 
-// RulePackageBlobResponse represents the RulePackageBlob field in the New-DlpSensitiveInformationType response
+// RulePackageBlobResponse represents the RulePackageBlob field in the New-DlpSensitiveInformationType response.
 type RulePackageBlobResponse struct {
 	ChangedProperties []string                `json:"ChangedProperties"`
 	Data              types.ExchangeByteArray `json:"Data"`
@@ -111,13 +111,13 @@ type DlpSensitiveInformationTypeCreateResponse struct {
 	RulePackageBlob        RulePackageBlobResponse `json:"RulePackageBlob"`
 }
 
-// LocalizedEntry represents a localized key-value pair in AllLocalizedNames/AllLocalizedDescriptions
+// LocalizedEntry represents a localized key-value pair in AllLocalizedNames/AllLocalizedDescriptions.
 type LocalizedEntry struct {
 	Key   string `json:"_key"`
 	Value string `json:"_value"`
 }
 
-// DlpSensitiveInformationTypeResponse represents the response from Get-DlpSensitiveInformationType
+// DlpSensitiveInformationTypeResponse represents the response from Get-DlpSensitiveInformationType.
 type DlpSensitiveInformationTypeResponse struct {
 	Identity                                  string                `json:"Identity"`
 	Id                                        string                `json:"Id"`
