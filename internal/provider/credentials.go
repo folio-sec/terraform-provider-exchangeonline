@@ -65,6 +65,14 @@ func (r configReader) boolean(v types.Bool, name, env string, fallback bool) boo
 	return b
 }
 
+func (r configReader) decode(value, name string) []byte {
+	data, err := base64.StdEncoding.DecodeString(value)
+	if err != nil {
+		r.diags.AddAttributeError(path.Root(name), "Invalid provider configuration", name+" must be base64-encoded: "+err.Error())
+	}
+	return data
+}
+
 func (r configReader) addUnknown(name string) {
 	r.diags.AddAttributeError(path.Root(name), "Unknown provider configuration",
 		"The value of "+name+" must be known when the provider is configured.")
@@ -119,12 +127,8 @@ func (m providerModel) credentials(getenv func(string) string, diags *diag.Diagn
 		EnableAuthenticatingUsingAzureCLI:          r.boolean(m.UseCLI, "use_cli", "ENTRA_USE_CLI", true),
 	}
 
-	if certificate := credential(m.ClientCertificate, "client_certificate", "ENTRA_CLIENT_CERTIFICATE"); certificate != "" && credentials.EnableAuthenticatingUsingClientCertificate {
-		data, err := base64.StdEncoding.DecodeString(certificate)
-		if err != nil {
-			diags.AddAttributeError(path.Root("client_certificate"), "Invalid provider configuration", "client_certificate must be base64-encoded: "+err.Error())
-		}
-		credentials.ClientCertificateData = data
+	if credentials.EnableAuthenticatingUsingClientCertificate {
+		credentials.ClientCertificateData = r.decode(credential(m.ClientCertificate, "client_certificate", "ENTRA_CLIENT_CERTIFICATE"), "client_certificate")
 	}
 
 	if !diags.HasError() {
