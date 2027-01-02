@@ -264,7 +264,7 @@ func (r *settingsResource) ImportState(ctx context.Context, req resource.ImportS
 		resp.Diagnostics.Append(req.Identity.Get(ctx, &identity)...)
 		groupID = identity.GroupID.ValueString()
 	}
-	if !validate.UUIDPattern.MatchString(groupID) {
+	if !validate.IsUUID(groupID) {
 		resp.Diagnostics.AddError("Invalid import ID", "The import ID must be the Entra object ID of the group, in lowercase.")
 		return
 	}

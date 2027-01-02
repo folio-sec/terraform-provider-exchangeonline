@@ -5,20 +5,17 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
 	"time"
 
 	"github.com/hashicorp/go-azure-sdk/sdk/auth"
 	"github.com/hashicorp/go-azure-sdk/sdk/environments"
+	"github.com/hashicorp/go-uuid"
 	"golang.org/x/oauth2"
 
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/command"
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/endpoint"
 	"github.com/folio-sec/terraform-provider-exchangeonline/sdk/exchange/services/users_and_groups"
 )
-
-// A domain name would authenticate as well, but breaks the routing, see anchorMailbox.
-var tenantIDPattern = regexp.MustCompile(`^(?i)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
 
 type ExchangeOnlineClient struct {
 	httpClient              *http.Client
@@ -52,7 +49,8 @@ func NewExchangeOnlineClient(credentials auth.Credentials, options ...ExchangeOn
 		return nil, fmt.Errorf("authentication using Managed Identity is not supported for exchange online client")
 	}
 
-	if !tenantIDPattern.MatchString(credentials.TenantID) {
+	// A domain name would authenticate as well, but breaks the routing, see anchorMailbox.
+	if _, err := uuid.ParseUUID(credentials.TenantID); err != nil {
 		return nil, fmt.Errorf("the tenant ID must be a UUID, got %q", credentials.TenantID)
 	}
 

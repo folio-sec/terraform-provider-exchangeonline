@@ -54,6 +54,13 @@ Fix what the linter reports. Do not relax `.golangci.yml` and do not add `//noli
 
 Name test objects with a recognizable prefix and delete them afterwards, including soft-deleted groups. Never commit tenant IDs, domains or credentials.
 
+## Libraries
+
+- Prefer the standard library, then an established third-party library. Write your own code only if neither fits, and give the reason in a comment.
+- Never write security-related code yourself: authentication, token requests, cryptography, certificates, TLS, and the parsing or validation of tokens. Use `go-azure-sdk`, `golang.org/x/oauth2` and the standard library. If they lack something, ask before adding code or a dependency.
+- Look first at what is already in `go.mod`, such as `terraform-plugin-framework-validators`, `terraform-plugin-framework-timeouts` and `go-uuid`.
+- Before adding a dependency, check that it is maintained, its license and its known vulnerabilities.
+
 ## Design decisions
 
 **State and plan**

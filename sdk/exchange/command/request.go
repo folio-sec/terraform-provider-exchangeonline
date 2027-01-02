@@ -68,7 +68,7 @@ func (c *Client) NewRequest(
 	if err != nil {
 		return nil, fmt.Errorf("c.authorizer.Token(): %w", err)
 	}
-	request.Header.Set("Authorization", fmt.Sprintf("Bearer %s", token.AccessToken))
+	token.SetAuthHeader(request)
 	request.Header.Set("X-AnchorMailbox", c.anchor)
 
 	for _, option := range options {

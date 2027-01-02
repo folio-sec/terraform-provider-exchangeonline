@@ -3,17 +3,20 @@ package validate
 
 import (
 	"context"
-	"regexp"
+	"strings"
 
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/go-uuid"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 )
 
-// UUIDPattern is lowercase only, because that is how Exchange Online and Entra return IDs.
-var UUIDPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+// IsUUID accepts only lowercase, because that is how Exchange Online and Entra return IDs.
+func IsUUID(s string) bool {
+	_, err := uuid.ParseUUID(s)
+	return err == nil && s == strings.ToLower(s)
+}
 
 func UUID() validator.String {
-	return stringvalidator.RegexMatches(UUIDPattern, "must be a lowercase UUID")
+	return Rejecting{Check: func(s string) bool { return !IsUUID(s) }, Message: "must be a lowercase UUID"}
 }
 
 // Rejecting rejects values for which Check returns true.

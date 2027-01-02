@@ -128,7 +128,7 @@ func validateCredentials(credentials auth.Credentials, diags *diag.Diagnostics) 
 	if credentials.TenantID == "" {
 		diags.AddAttributeError(path.Root("tenant_id"), "Missing provider configuration",
 			"Set tenant_id or the ENTRA_TENANT_ID environment variable.")
-	} else if !validate.UUIDPattern.MatchString(strings.ToLower(credentials.TenantID)) {
+	} else if !validate.IsUUID(strings.ToLower(credentials.TenantID)) {
 		diags.AddAttributeError(path.Root("tenant_id"), "Invalid provider configuration",
 			"The tenant ID must be a UUID. A domain name is not supported.")
 	}
