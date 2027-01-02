@@ -77,7 +77,8 @@ Name test objects with a recognizable prefix and delete them afterwards, includi
 - After a change, read until the new values are visible. Name the missing ones in the timeout error.
 - A 404 is temporary for a new object. For an existing one, remove it from the state only after several.
 - Check that the returned object is the requested one. Exchange resolves an identity by ID, alias, name and address.
-- Create groups through Graph, not with `New-UnifiedGroup`: those groups did not appear in Graph within 3 minutes.
+- Use only the Exchange APIs, not Microsoft Graph. Do not add a resource that needs Graph: it would require further permissions and overlap with azuread.
+- Do not create Microsoft 365 groups. Leave that to `azuread_group` or other tools, and manage only the Exchange settings. `New-UnifiedGroup` is no alternative: its groups did not appear in Entra within 3 minutes.
 - If azuread has the same setting, support it anyway and document `ignore_changes`.
 - New groups: see `settleAlias` for the alias reset.
 
